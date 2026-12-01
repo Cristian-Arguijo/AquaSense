@@ -91,6 +91,10 @@ También están declarados estos scripts: `npm run android`, `npm run ios`, `npm
 
 ```text
 mobile/
+├── assets/
+│   ├── aquasense-isotipo.svg
+│   ├── aquasense-logo.svg
+│   └── icon.png
 ├── app.json
 ├── package.json
 ├── tsconfig.json
@@ -115,6 +119,7 @@ mobile/
 - `src/components/`: componentes compartidos de interfaz, actualmente `Page` y `LevelMeter`.
 - `src/data/demo.ts`: tipos y datos locales de demostración para lecturas, alertas e historial.
 - `src/theme.ts`: valores compartidos del tema visual.
+- `assets/`: recursos gráficos; incluye los logos SVG y el icono PNG usado por Expo.
 
 ## Flujo de trabajo con Git y GitHub
 
