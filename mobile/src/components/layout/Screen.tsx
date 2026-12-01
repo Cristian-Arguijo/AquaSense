@@ -3,8 +3,9 @@ import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Palette } from 'lucide-react-native';
+import { Wifi, WifiOff } from 'lucide-react-native';
 import { useAquaSense } from '../../context/AquaSenseContext';
+import { formatRelativeTime } from '../../utils/formatters';
 import { usePalette } from '../ui/Base';
 
 /** Fondo atmosférico del tema (degradado + resplandor) */
@@ -28,7 +29,9 @@ export const Backdrop: React.FC = () => {
 export const AppHeader: React.FC = () => {
   const p = usePalette();
   const router = useRouter();
-  const { setAppearanceOpen } = useAquaSense();
+  const { activeTank, setSimulatorOpen } = useAquaSense();
+  const offline = activeTank.tankState.sensorStatus === 'sin_conexion';
+  const lastReadingAt = activeTank.tankState.lastReadingAt;
   return (
     <View style={{ height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 }}>
       <Pressable
@@ -51,16 +54,29 @@ export const AppHeader: React.FC = () => {
           <Text style={{ fontSize: 11, fontWeight: '500', color: p.textMuted }}>by Copanbyte</Text>
         </View>
       </Pressable>
-      <View style={{ flexDirection: 'row', gap: 4 }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Cambiar apariencia"
-          onPress={() => setAppearanceOpen(true)}
-          style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
-        >
-          <Palette size={18} color={p.textSecondary} />
-        </Pressable>
-      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Sensor ${offline ? 'sin conexión' : 'en línea'}, ${formatRelativeTime(lastReadingAt)}`}
+        onPress={() => setSimulatorOpen(true)}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+          paddingHorizontal: 12,
+          paddingVertical: 7,
+          borderRadius: 20,
+          backgroundColor: offline ? 'rgba(245,158,11,0.16)' : 'rgba(16,185,129,0.14)',
+          opacity: pressed ? 0.75 : 1,
+        })}
+      >
+        {offline ? <WifiOff size={14} color="#D97706" /> : <Wifi size={14} color="#059669" />}
+        <View>
+          <Text style={{ fontSize: 11, fontWeight: '700', color: offline ? '#B45309' : p.isDark ? '#34D399' : '#047857' }}>
+            {offline ? 'Sin conexión' : 'Sensor en línea'}
+          </Text>
+          <Text style={{ fontSize: 10, color: p.textMuted }}>{formatRelativeTime(lastReadingAt)}</Text>
+        </View>
+      </Pressable>
     </View>
   );
 };

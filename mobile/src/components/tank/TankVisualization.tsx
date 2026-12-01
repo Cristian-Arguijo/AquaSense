@@ -18,11 +18,11 @@ interface TankVisualizationProps {
   size?: 'compact' | 'expanded';
 }
 
-const WAVE_A = 'M0,12 C40,2 60,22 100,12 C140,2 160,22 200,12 C240,2 260,22 300,12 C340,2 360,22 400,12 L400,24 L0,24 Z';
-const WAVE_B = 'M0,14 C50,4 50,22 100,14 C150,4 150,22 200,14 C250,4 250,22 300,14 C350,4 350,22 400,14 L400,24 L0,24 Z';
+export const WAVE_A = 'M0,12 C40,2 60,22 100,12 C140,2 160,22 200,12 C240,2 260,22 300,12 C340,2 360,22 400,12 L400,24 L0,24 Z';
+export const WAVE_B = 'M0,14 C50,4 50,22 100,14 C150,4 150,22 200,14 C250,4 250,22 300,14 C350,4 350,22 400,14 L400,24 L0,24 Z';
 
 /** Ola que se desplaza en bucle (ancho doble, traslación del 50 %) */
-const Wave: React.FC<{
+export const Wave: React.FC<{
   path: string;
   color: string;
   opacity: number;

@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { Animated, Pressable, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Animated, Easing, Pressable, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import {
-  Bell,
+  CalendarClock,
   CheckCircle2,
   ChevronRight,
   DropletOff,
@@ -16,7 +16,7 @@ import {
   WifiOff,
 } from 'lucide-react-native';
 import { Screen } from '@/components/layout/Screen';
-import { TankVisualization } from '@/components/tank/TankVisualization';
+import { TankVisualization, Wave, WAVE_A, WAVE_B } from '@/components/tank/TankVisualization';
 import {
   AnimatedNumber,
   Caption,
@@ -24,7 +24,6 @@ import {
   DividedList,
   IconTile,
   InfoHint,
-  NotificationBadge,
   PrimaryButton,
   SectionTitle,
   toneColor,
@@ -34,16 +33,17 @@ import { DetailList } from '@/components/ui/DetailList';
 import { BottomSheet, ContextMenu } from '@/components/ui/Overlays';
 import { useAquaSense } from '@/context/AquaSenseContext';
 import { tap } from '@/utils/haptics';
+import { averageIntervalDays, computeTurnos, formatDuration, streak as turnoStreak, type Turno } from '@/utils/turnos';
+import { AreaChart } from '@/components/ui/AreaChart';
 import { calculateEstimatedReserveDays } from '@/services/simulationService';
 import type { WaterEvent } from '@/types/aquasense';
-import { formatDateTime, formatLiters, formatRelativeTime, getTimeGreeting } from '@/utils/formatters';
+import { formatDateTime, formatLiters, formatRelativeTime, formatTimeShort, getTimeGreeting } from '@/utils/formatters';
 
 export default function HomeScreen() {
   const p = usePalette();
   const router = useRouter();
   const {
     activeTank,
-    unreadAlertsCount,
     setSimulatorOpen,
     simulateWaterArrival,
     stopWaterSupply,
@@ -57,7 +57,7 @@ export default function HomeScreen() {
   const [selectedEvent, setSelectedEvent] = useState<WaterEvent | null>(null);
   const [dailyInput, setDailyInput] = useState(String(activeTank.tankConfig.dailyConsumptionLiters));
 
-  const { tankConfig, tankState, events } = activeTank;
+  const { tankConfig, tankState, events, readings } = activeTank;
   const isOffline = tankState.sensorStatus === 'sin_conexion';
   const isArriving = tankState.supplyStatus === 'agua_llegando';
   const isFull = tankState.supplyStatus === 'tanque_lleno';
@@ -65,13 +65,34 @@ export default function HomeScreen() {
   const reserveDays = calculateEstimatedReserveDays(tankState.availableLiters, tankConfig.dailyConsumptionLiters);
   const recentEvents = events.slice(0, 3);
 
+  const turnos = useMemo(() => computeTurnos(events), [events]);
+  const lastTurno = turnos[0];
+  const intervalDays = averageIntervalDays(turnos);
+  const racha = turnoStreak(turnos);
+  const nextTurno =
+    lastTurno && intervalDays
+      ? new Date(new Date(lastTurno.start).getTime() + intervalDays * 86_400_000)
+      : null;
+
+  const spark = useMemo(() => {
+    const end = new Date(tankState.lastReadingAt).getTime();
+    const last24 = readings.filter((r) => new Date(r.timestamp).getTime() >= end - 24 * 3_600_000);
+    const src = last24.length >= 3 ? last24 : readings.slice(-8);
+    return src.map((r) => ({ label: formatTimeShort(r.timestamp), value: Math.round(r.levelPct) }));
+  }, [readings, tankState.lastReadingAt]);
+
   const SupplyIcon = isOffline ? WifiOff : isArriving ? Waves : isFull ? CheckCircle2 : DropletOff;
   const supplyLabel = isOffline ? 'Sensor desconectado' : isArriving ? 'Agua llegando' : isFull ? 'Tanque lleno' : 'Sin agua entrando';
   const dotColor = isOffline ? '#F59E0B' : isArriving ? '#00B8D9' : '#10B981';
 
   const quick = [
     { id: 'consumo', label: 'Consumo', icon: TrendingDown, disabled: isOffline, onPress: () => setConsumptionOpen(true) },
-    { id: 'alertas', label: 'Alertas', icon: Bell, badge: unreadAlertsCount, onPress: () => router.navigate('/alerts') },
+    {
+      id: 'turnos',
+      label: 'Turnos',
+      icon: CalendarClock,
+      onPress: () => router.navigate({ pathname: '/history', params: { filter: 'llegada', t: String(Date.now()) } }),
+    },
     { id: 'simular', label: 'Simular', icon: SlidersHorizontal, active: isArriving, onPress: () => setSimulatorOpen(true) },
   ];
 
@@ -98,7 +119,7 @@ export default function HomeScreen() {
         </View>
       </View>
 
-      {(isArriving || isFull) && !isOffline && <SupplyBanner arriving={isArriving} level={Math.round(tankState.levelPct)} />}
+      {(isArriving || isFull) && !isOffline && <SupplyBanner arriving={isArriving} level={Math.round(tankState.levelPct)} turno={lastTurno} racha={racha} />}
 
       {/* Tarjeta hero */}
       {/* Sin accessibilityRole="button": en web generaría <button> anidados (menú y ayuda dentro) */}
@@ -230,13 +251,64 @@ export default function HomeScreen() {
             >
               <IconTile size={40}>
                 <Icon size={20} color={p.accent} />
-                {q.badge ? <NotificationBadge count={q.badge} style={{ position: 'absolute', right: -4, top: -4 }} /> : null}
               </IconTile>
               <Text style={{ fontSize: 12, fontWeight: '500', color: p.textPrimary }}>{q.label}</Text>
             </Pressable>
           );
         })}
       </View>
+
+      {/* Tu turno de agua */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Ver historial de turnos de agua"
+        onPress={() => router.navigate({ pathname: '/history', params: { filter: 'llegada', t: String(Date.now()) } })}
+      >
+        <Card style={{ gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <IconTile size={32}>
+                <CalendarClock size={16} color={p.accent} />
+              </IconTile>
+              <SectionTitle>Tu turno de agua</SectionTitle>
+            </View>
+            <ChevronRight size={16} color={p.textMuted} />
+          </View>
+          {lastTurno ? (
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <View style={{ flex: 1, backgroundColor: p.surfaceMuted, borderRadius: 14, padding: 12 }}>
+                <Caption style={{ fontWeight: '500' }}>Último turno</Caption>
+                <Text style={{ marginTop: 2, fontSize: 18, fontWeight: '700', color: p.textPrimary }}>
+                  {formatRelativeTime(lastTurno.start)}
+                </Text>
+                <Caption>
+                  +{Math.round(lastTurno.liters).toLocaleString('en-US')} L{formatDuration(lastTurno.start, lastTurno.end) ? ` · ${formatDuration(lastTurno.start, lastTurno.end)}` : ''}
+                </Caption>
+              </View>
+              <View style={{ flex: 1, backgroundColor: p.surfaceMuted, borderRadius: 14, padding: 12 }}>
+                <Caption style={{ fontWeight: '500' }}>Próxima probable</Caption>
+                <Text style={{ marginTop: 2, fontSize: 18, fontWeight: '700', color: p.textPrimary, textTransform: 'capitalize' }}>
+                  {nextTurno ? nextTurno.toLocaleDateString('es-HN', { weekday: 'short', day: 'numeric', month: 'short' }) : '—'}
+                </Text>
+                <Caption>{intervalDays ? `Suele llegar cada ~${intervalDays} días` : 'Aún reuniendo datos'}</Caption>
+              </View>
+            </View>
+          ) : (
+            <Caption>Todavía no hay turnos registrados. Cuando llegue el agua lo verás aquí.</Caption>
+          )}
+        </Card>
+      </Pressable>
+
+      {/* Últimas 24 horas */}
+      <Pressable accessibilityRole="button" accessibilityLabel="Ver historial completo" onPress={() => router.navigate('/history')}>
+        <Card style={{ gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <SectionTitle>Últimas 24 horas</SectionTitle>
+            <Text style={{ fontSize: 12, fontWeight: '600', color: p.accent }}>{Math.round(tankState.levelPct)} % ahora</Text>
+          </View>
+          <AreaChart compact data={spark} height={96} maxXLabels={3} />
+        </Card>
+      </Pressable>
 
       {/* Consumo diario */}
       <Pressable
@@ -379,9 +451,10 @@ export default function HomeScreen() {
   );
 }
 
-/** Aviso destacado: llegada del agua / tanque lleno */
-function SupplyBanner({ arriving, level }: { arriving: boolean; level: number }) {
+/** Aviso destacado: llegada del agua / turno aprovechado */
+function SupplyBanner({ arriving, level, turno, racha }: { arriving: boolean; level: number; turno?: Turno; racha: number }) {
   const [pulse] = useState(() => new Animated.Value(0.35));
+  const [drops] = useState(() => [0, 1, 2, 3, 4].map(() => new Animated.Value(0)));
   useEffect(() => {
     if (!arriving) return;
     const loop = Animated.loop(
@@ -393,24 +466,83 @@ function SupplyBanner({ arriving, level }: { arriving: boolean; level: number })
     loop.start();
     return () => loop.stop();
   }, [arriving, pulse]);
+  // gotitas que suben una sola vez al llegar al 100 %
+  useEffect(() => {
+    if (arriving) return;
+    Animated.stagger(
+      120,
+      drops.map((d) => Animated.timing(d, { toValue: 1, duration: 1400, easing: Easing.out(Easing.cubic), useNativeDriver: true }))
+    ).start();
+  }, [arriving, drops]);
+
+  if (arriving) {
+    return (
+      <LinearGradient
+        colors={['#0E8FB8', '#00B8D9']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        accessibilityRole="alert"
+        style={{ borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+      >
+        <Animated.View style={{ opacity: pulse }}>
+          <Droplets size={22} color="#fff" />
+        </Animated.View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 15, fontWeight: '700', color: '#fff' }}>¡Llegó el agua!</Text>
+          <Text style={{ fontSize: 12, color: 'rgba(255,255,255,0.9)' }}>El tanque se está llenando · {level} %</Text>
+        </View>
+      </LinearGradient>
+    );
+  }
+
   return (
     <LinearGradient
-      colors={arriving ? ['#0E8FB8', '#00B8D9'] : ['#15803D', '#22C55E']}
+      colors={['#0F6B3A', '#16A34A', '#34D399']}
       start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 0 }}
+      end={{ x: 1, y: 1 }}
       accessibilityRole="alert"
-      style={{ borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+      style={{ borderRadius: 20, padding: 16, paddingBottom: 26, overflow: 'hidden', gap: 8 }}
     >
-      <Animated.View style={{ opacity: arriving ? pulse : 1 }}>
-        {arriving ? <Droplets size={22} color="#fff" /> : <CheckCircle2 size={22} color="#fff" />}
-      </Animated.View>
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: 15, fontWeight: '700', color: '#fff' }}>
-          {arriving ? '¡Llegó el agua!' : 'Tanque lleno'}
-        </Text>
-        <Text style={{ fontSize: 12, color: 'rgba(255,255,255,0.9)' }}>
-          {arriving ? `El tanque se está llenando · ${level} %` : 'Ya puedes cerrar la entrada de agua.'}
-        </Text>
+      {/* gotitas ascendentes */}
+      {drops.map((d, i) => (
+        <Animated.View
+          key={i}
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            bottom: 8,
+            right: 18 + i * 22,
+            width: 8 + (i % 3) * 3,
+            height: 8 + (i % 3) * 3,
+            borderRadius: 8,
+            backgroundColor: 'rgba(255,255,255,0.55)',
+            opacity: d.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 0] }),
+            transform: [{ translateY: d.interpolate({ inputRange: [0, 1], outputRange: [0, -70 - i * 8] }) }],
+          }}
+        />
+      ))}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' }}>
+          <CheckCircle2 size={26} color="#fff" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 17, fontWeight: '800', letterSpacing: -0.3, color: '#fff' }}>Turno de agua aprovechado</Text>
+          <Text style={{ fontSize: 12, color: 'rgba(255,255,255,0.92)' }}>
+            {turno
+              ? `+${Math.round(turno.liters).toLocaleString('en-US')} L${formatDuration(turno.start, turno.end) ? ` en ${formatDuration(turno.start, turno.end)}` : ''} · tanque al 100 %`
+              : 'Tu tanque está al 100 %. Ya puedes cerrar la entrada.'}
+          </Text>
+        </View>
+      </View>
+      {racha >= 2 && (
+        <View style={{ alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 }}>
+          <Text style={{ fontSize: 12, fontWeight: '700', color: '#fff' }}>🔥 Racha: {racha} turnos seguidos sin perder el agua</Text>
+        </View>
+      )}
+      {/* olas en el borde inferior */}
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 16, overflow: 'hidden' }}>
+        <Wave path={WAVE_A} color="rgba(255,255,255,0.35)" opacity={1} width={420} height={16} durationMs={7000} />
+        <Wave path={WAVE_B} color="rgba(255,255,255,0.5)" opacity={1} width={420} height={16} durationMs={4500} reverse top={3} />
       </View>
     </LinearGradient>
   );

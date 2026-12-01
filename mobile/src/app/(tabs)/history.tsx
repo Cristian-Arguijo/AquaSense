@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { AlertTriangle, CheckCircle2, ChevronRight, Clock, Droplets, MinusCircle, Wifi, WifiOff } from 'lucide-react-native';
 import { Screen } from '@/components/layout/Screen';
 import { AreaChart, type ChartPoint } from '@/components/ui/AreaChart';
@@ -40,7 +41,20 @@ export default function HistoryScreen() {
   const { activeTank, setSimulatorOpen } = useAquaSense();
   const { tankConfig, readings, events } = activeTank;
   const [range, setRange] = useState<TimeRangeFilter>('7d');
-  const [eventFilter, setEventFilter] = useState<EventFilter>('todos');
+  const params = useLocalSearchParams<{ filter?: string; t?: string }>();
+  const [userFilter, setUserFilter] = useState<EventFilter | null>(null);
+  const [seenT, setSeenT] = useState<string | undefined>(params.t);
+  // Si llegamos desde un atajo (p. ej. "Turnos"), el parámetro manda hasta que el usuario elija otro filtro
+  if (params.t !== seenT) {
+    setSeenT(params.t);
+    setUserFilter(null);
+  }
+  const paramFilter: EventFilter | null =
+    params.filter === 'llegada' || params.filter === 'consumo' || params.filter === 'nivel_bajo' || params.filter === 'tanque_lleno'
+      ? params.filter
+      : null;
+  const eventFilter: EventFilter = userFilter ?? paramFilter ?? 'todos';
+  const setEventFilter = setUserFilter;
   const [selectedEvent, setSelectedEvent] = useState<WaterEvent | null>(null);
   const [inspected, setInspected] = useState<number | null>(null);
 

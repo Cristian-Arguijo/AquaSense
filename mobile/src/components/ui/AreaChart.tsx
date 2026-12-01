@@ -18,9 +18,12 @@ interface AreaChartProps {
   maxXLabels?: number;
   onSelect?: (point: ChartPoint, index: number) => void;
   selectedIndex?: number | null;
+  /** sin etiquetas del eje Y ni cuadrícula (para tarjetas pequeñas) */
+  compact?: boolean;
 }
 
-const PAD = { top: 8, right: 8, bottom: 22, left: 36 };
+const PAD_FULL = { top: 8, right: 8, bottom: 22, left: 36 };
+const PAD_COMPACT = { top: 6, right: 4, bottom: 20, left: 4 };
 
 export const AreaChart: React.FC<AreaChartProps> = ({
   data,
@@ -30,8 +33,10 @@ export const AreaChart: React.FC<AreaChartProps> = ({
   maxXLabels = 4,
   onSelect,
   selectedIndex = null,
+  compact = false,
 }) => {
   const p = usePalette();
+  const PAD = compact ? PAD_COMPACT : PAD_FULL;
   const [width, setWidth] = useState(0);
   const stroke = p.accent;
 
@@ -46,7 +51,7 @@ export const AreaChart: React.FC<AreaChartProps> = ({
     const line = `M${pts.join(' L')}`;
     const area = `${line} L${x(n - 1).toFixed(1)},${(PAD.top + h).toFixed(1)} L${x(0).toFixed(1)},${(PAD.top + h).toFixed(1)} Z`;
     return { line, area, x, y, w, h };
-  }, [data, width, height]);
+  }, [data, width, height, PAD]);
 
   const handleTouch = (e: GestureResponderEvent) => {
     if (!onSelect || data.length === 0 || geo.w === 0) return;
@@ -79,7 +84,7 @@ export const AreaChart: React.FC<AreaChartProps> = ({
               <Stop offset="0.95" stopColor="#00B8D9" stopOpacity={0.02} />
             </LinearGradient>
           </Defs>
-          {yTicks.map((t) => (
+          {!compact && yTicks.map((t) => (
             <Line
               key={t}
               x1={PAD.left}
@@ -130,7 +135,7 @@ export const AreaChart: React.FC<AreaChartProps> = ({
         </Svg>
       )}
       {/* Etiquetas del eje Y */}
-      {width > 0 &&
+      {width > 0 && !compact &&
         yTicks.map((t) => (
           <Text
             key={`y${t}`}
