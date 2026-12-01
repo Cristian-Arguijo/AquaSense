@@ -3,9 +3,9 @@ import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Bell, Palette } from 'lucide-react-native';
+import { Palette } from 'lucide-react-native';
 import { useAquaSense } from '../../context/AquaSenseContext';
-import { NotificationBadge, usePalette } from '../ui/Base';
+import { usePalette } from '../ui/Base';
 
 /** Fondo atmosférico del tema (degradado + resplandor) */
 export const Backdrop: React.FC = () => {
@@ -28,7 +28,7 @@ export const Backdrop: React.FC = () => {
 export const AppHeader: React.FC = () => {
   const p = usePalette();
   const router = useRouter();
-  const { setAppearanceOpen, unreadAlertsCount } = useAquaSense();
+  const { setAppearanceOpen } = useAquaSense();
   return (
     <View style={{ height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 }}>
       <Pressable
@@ -59,15 +59,6 @@ export const AppHeader: React.FC = () => {
           style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
         >
           <Palette size={18} color={p.textSecondary} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={unreadAlertsCount > 0 ? `Notificaciones, ${unreadAlertsCount} pendientes` : 'Notificaciones'}
-          onPress={() => router.navigate('/alerts')}
-          style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
-        >
-          <Bell size={19} color={p.textPrimary} />
-          <NotificationBadge count={unreadAlertsCount} style={{ position: 'absolute', right: 2, top: 2 }} />
         </Pressable>
       </View>
     </View>
