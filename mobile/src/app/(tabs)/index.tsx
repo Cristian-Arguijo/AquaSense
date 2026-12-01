@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Animated, Pressable, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import {
@@ -31,8 +31,9 @@ import {
   usePalette,
 } from '@/components/ui/Base';
 import { DetailList } from '@/components/ui/DetailList';
-import { BottomSheet, ContextMenu, DropdownSelect } from '@/components/ui/Overlays';
+import { BottomSheet, ContextMenu } from '@/components/ui/Overlays';
 import { useAquaSense } from '@/context/AquaSenseContext';
+import { tap } from '@/utils/haptics';
 import { calculateEstimatedReserveDays } from '@/services/simulationService';
 import type { WaterEvent } from '@/types/aquasense';
 import { formatDateTime, formatLiters, formatRelativeTime, getTimeGreeting } from '@/utils/formatters';
@@ -41,11 +42,9 @@ export default function HomeScreen() {
   const p = usePalette();
   const router = useRouter();
   const {
-    state,
     activeTank,
     unreadAlertsCount,
     setSimulatorOpen,
-    selectTank,
     simulateWaterArrival,
     stopWaterSupply,
     simulateConsumption,
@@ -66,15 +65,6 @@ export default function HomeScreen() {
   const reserveDays = calculateEstimatedReserveDays(tankState.availableLiters, tankConfig.dailyConsumptionLiters);
   const recentEvents = events.slice(0, 3);
 
-  const bars = useMemo(() => {
-    const base = tankConfig.dailyConsumptionLiters;
-    const mult = [0.84, 0.96, 0.78, 1.05, 0.92, 1.12, 1.0];
-    const outflow = events.filter((e) => e.deltaLiters < 0).slice(0, 7).map((e) => Math.abs(e.deltaLiters));
-    const values = mult.map((m, i) => (outflow[i] ? Math.round((outflow[i] + base * m) / 2) : Math.round(base * m)));
-    const max = Math.max(...values, 1);
-    return values.map((v, i) => ({ id: i, h: Math.max(24, Math.round((v / max) * 100)), today: i === values.length - 1 }));
-  }, [events, tankConfig.dailyConsumptionLiters]);
-
   const SupplyIcon = isOffline ? WifiOff : isArriving ? Waves : isFull ? CheckCircle2 : DropletOff;
   const supplyLabel = isOffline ? 'Sensor desconectado' : isArriving ? 'Agua llegando' : isFull ? 'Tanque lleno' : 'Sin agua entrando';
   const dotColor = isOffline ? '#F59E0B' : isArriving ? '#00B8D9' : '#10B981';
@@ -83,28 +73,16 @@ export default function HomeScreen() {
     { id: 'consumo', label: 'Consumo', icon: TrendingDown, disabled: isOffline, onPress: () => setConsumptionOpen(true) },
     { id: 'alertas', label: 'Alertas', icon: Bell, badge: unreadAlertsCount, onPress: () => router.navigate('/alerts') },
     { id: 'simular', label: 'Simular', icon: SlidersHorizontal, active: isArriving, onPress: () => setSimulatorOpen(true) },
-    { id: 'tanque', label: 'Mi tanque', icon: Waves, onPress: () => router.push('/tank-details') },
   ];
 
   return (
     <Screen>
-      {/* Saludo + selector de tanque */}
+      {/* Saludo + nombre del tanque */}
       <View style={{ gap: 2 }}>
-        <Caption style={{ fontWeight: '500' }}>{getTimeGreeting()} · Modo demostración</Caption>
-        <DropdownSelect
-          title="Seleccionar tanque monitoreado"
-          value={tankConfig.id}
-          options={state.tanks.map((t) => ({
-            id: t.tankConfig.id,
-            label: t.tankConfig.name,
-            subtitle: `${Math.round(t.tankState.levelPct)} % · ${formatLiters(t.tankState.availableLiters)} / ${formatLiters(t.tankConfig.capacityLiters)}`,
-          }))}
-          onChange={(id) => {
-            selectTank(id);
-            const target = state.tanks.find((t) => t.tankConfig.id === id);
-            if (target) showToast({ message: `Mostrando ${target.tankConfig.name}`, variant: 'info' });
-          }}
-        />
+        <Caption style={{ fontWeight: '500' }}>{getTimeGreeting()}</Caption>
+        <Text numberOfLines={1} style={{ fontSize: 24, fontWeight: '700', letterSpacing: -0.4, color: p.textPrimary }}>
+          {tankConfig.name}
+        </Text>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 28 }}>
           <Pressable onPress={() => setSimulatorOpen(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dotColor }} />
@@ -119,6 +97,8 @@ export default function HomeScreen() {
           )}
         </View>
       </View>
+
+      {(isArriving || isFull) && !isOffline && <SupplyBanner arriving={isArriving} level={Math.round(tankState.levelPct)} />}
 
       {/* Tarjeta hero */}
       {/* Sin accessibilityRole="button": en web generaría <button> anidados (menú y ayuda dentro) */}
@@ -137,7 +117,7 @@ export default function HomeScreen() {
             style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
           />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={{ fontSize: 13, fontWeight: '500', color: 'rgba(234,245,250,0.9)' }}>Agua disponible</Text>
+            <Text style={{ fontSize: 13, fontWeight: '500', color: 'rgba(234,245,250,0.9)' }}>Reserva de agua</Text>
             <ContextMenu
               label="Acciones del tanque"
               color="#EAF5FA"
@@ -175,24 +155,26 @@ export default function HomeScreen() {
 
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 4 }}>
             <View style={{ flex: 1 }}>
-              <AnimatedNumber
-                value={tankState.availableLiters}
-                formatter={(v) => `${Math.round(v).toLocaleString('en-US')} L`}
-                style={{ fontSize: 38, fontWeight: '700', letterSpacing: -1, color: '#fff' }}
-              />
-              <Text style={{ marginTop: 6, fontSize: 13, color: 'rgba(234,245,250,0.8)' }}>
-                de {tankConfig.capacityLiters.toLocaleString('en-US')} litros
-              </Text>
-              <View style={{ marginTop: 12, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.1)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 }}>
-                <Text style={{ fontSize: 12, fontWeight: '500', color: '#EAF5FA' }}>
-                  Reserva aprox.{' '}
-                  <Text style={{ fontWeight: '700', color: '#fff' }}>
-                    {reserveDays !== null ? `~${reserveDays} ${reserveDays === 1 ? 'día' : 'días'}` : '—'}
-                  </Text>
-                </Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: 'rgba(234,245,250,0.85)' }}>Te alcanza para</Text>
                 <InfoHint
                   color="rgba(234,245,250,0.8)"
                   text="Cálculo orientativo según los litros disponibles y el consumo diario estimado. No es una medición garantizada."
+                />
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 2 }}>
+                <Text style={{ fontSize: 44, fontWeight: '800', letterSpacing: -1.5, color: '#fff' }}>
+                  {reserveDays !== null ? `~${reserveDays}` : '—'}
+                </Text>
+                <Text style={{ fontSize: 18, fontWeight: '600', color: '#fff' }}>
+                  {reserveDays === 1 ? 'día' : 'días'}
+                </Text>
+              </View>
+              <View style={{ marginTop: 10, alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.1)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 }}>
+                <AnimatedNumber
+                  value={tankState.availableLiters}
+                  formatter={(v) => `${Math.round(v).toLocaleString('en-US')} L de ${tankConfig.capacityLiters.toLocaleString('en-US')} L`}
+                  style={{ fontSize: 12, fontWeight: '600', color: '#EAF5FA' }}
                 />
               </View>
             </View>
@@ -228,7 +210,10 @@ export default function HomeScreen() {
               accessibilityRole="button"
               accessibilityLabel={q.label}
               disabled={q.disabled}
-              onPress={q.onPress}
+              onPress={() => {
+                tap();
+                q.onPress();
+              }}
               style={({ pressed }) => ({
                 flex: 1,
                 minHeight: 76,
@@ -264,10 +249,7 @@ export default function HomeScreen() {
         <Card style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12 }}>
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 8, rowGap: 2 }}>
-              <Caption numberOfLines={1} style={{ fontWeight: '500' }}>Consumo diario</Caption>
-              <Text style={{ fontSize: 10, fontWeight: '600', color: p.isDark ? '#00B8D9' : '#006DAD', backgroundColor: p.surfaceMuted, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, overflow: 'hidden' }}>
-                Demo
-              </Text>
+              <Caption numberOfLines={1} style={{ fontWeight: '500' }}>Consumo diario estimado</Caption>
             </View>
             <Text style={{ marginTop: 2, fontSize: 18, fontWeight: '700', letterSpacing: -0.3, color: p.textPrimary }}>
               {formatLiters(tankConfig.dailyConsumptionLiters)}
@@ -275,14 +257,6 @@ export default function HomeScreen() {
             </Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <View style={{ height: 36, flexDirection: 'row', alignItems: 'flex-end', gap: 4 }}>
-              {bars.map((b) => (
-                <View
-                  key={b.id}
-                  style={{ width: 6, height: `${b.h}%`, borderTopLeftRadius: 2, borderTopRightRadius: 2, backgroundColor: b.today ? p.accent : 'rgba(0,184,217,0.35)' }}
-                />
-              ))}
-            </View>
             <ChevronRight size={16} color={p.textMuted} />
           </View>
         </Card>
@@ -402,5 +376,42 @@ export default function HomeScreen() {
         )}
       </BottomSheet>
     </Screen>
+  );
+}
+
+/** Aviso destacado: llegada del agua / tanque lleno */
+function SupplyBanner({ arriving, level }: { arriving: boolean; level: number }) {
+  const [pulse] = useState(() => new Animated.Value(0.35));
+  useEffect(() => {
+    if (!arriving) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0.35, duration: 700, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [arriving, pulse]);
+  return (
+    <LinearGradient
+      colors={arriving ? ['#0E8FB8', '#00B8D9'] : ['#15803D', '#22C55E']}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 0 }}
+      accessibilityRole="alert"
+      style={{ borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+    >
+      <Animated.View style={{ opacity: arriving ? pulse : 1 }}>
+        {arriving ? <Droplets size={22} color="#fff" /> : <CheckCircle2 size={22} color="#fff" />}
+      </Animated.View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 15, fontWeight: '700', color: '#fff' }}>
+          {arriving ? '¡Llegó el agua!' : 'Tanque lleno'}
+        </Text>
+        <Text style={{ fontSize: 12, color: 'rgba(255,255,255,0.9)' }}>
+          {arriving ? `El tanque se está llenando · ${level} %` : 'Ya puedes cerrar la entrada de agua.'}
+        </Text>
+      </View>
+    </LinearGradient>
   );
 }

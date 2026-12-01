@@ -54,7 +54,7 @@ export const AppHeader: React.FC = () => {
       <View style={{ flexDirection: 'row', gap: 4 }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Cambiar apariencia y fondo"
+          accessibilityLabel="Cambiar apariencia"
           onPress={() => setAppearanceOpen(true)}
           style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
         >

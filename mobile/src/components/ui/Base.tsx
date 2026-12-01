@@ -15,6 +15,7 @@ import SliderBase from '@react-native-community/slider';
 import { ChevronDown, Info } from 'lucide-react-native';
 import { useAquaSense } from '../../context/AquaSenseContext';
 import { cardShadow, radii, type Palette } from '../../theme';
+import { tap } from '../../utils/haptics';
 
 export function usePalette(): Palette {
   return useAquaSense().palette;
@@ -211,7 +212,10 @@ export const PrimaryButton: React.FC<{
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
       style={({ pressed }) => [
         {
           minHeight: 48,
@@ -246,7 +250,10 @@ export const SecondaryButton: React.FC<{
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
       style={({ pressed }) => [
         {
           minHeight: 44,

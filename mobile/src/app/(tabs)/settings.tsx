@@ -145,7 +145,6 @@ export default function SettingsScreen() {
     showToast({ message, variant: 'success' });
   };
 
-  const bgLabel = { atardecer: 'Atardecer', oceano: 'Océano', minimal: 'Blanco/Puro', aqua: 'Brisa Aqua' }[appearance.background ?? 'aqua'];
   const modeLabel = { claro: 'Claro', oscuro: 'Oscuro', sistema: 'Sistema' }[appearance.mode];
   const alertsSummary = [
     alertPreferences.notifyOnArrival && 'Llegada',
@@ -176,7 +175,7 @@ export default function SettingsScreen() {
             {[
               <SettingRow key="t" icon={<Waves size={18} color={p.accent} />} label="Configuración de mi tanque" value={`${tankConfig.name} · ${formatLiters(tankConfig.capacityLiters)} · Mín. ${tankConfig.lowThresholdPct} %`} onPress={() => setSection('tank')} />,
               <SettingRow key="n" icon={<Bell size={18} color={toneColor(p, 'amber')} />} label="Preferencias de notificaciones" value={alertsSummary || 'Todas desactivadas'} onPress={() => setSection('notifications')} />,
-              <SettingRow key="a" icon={<PaletteIcon size={18} color={p.accent} />} label="Apariencia y fondos" value={`${modeLabel} · ${bgLabel}`} onPress={() => setAppearanceOpen(true)} />,
+              <SettingRow key="a" icon={<PaletteIcon size={18} color={p.accent} />} label="Apariencia" value={modeLabel} onPress={() => setAppearanceOpen(true)} />,
             ]}
           </SettingsGroup>
 
