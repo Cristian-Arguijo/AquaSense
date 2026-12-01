@@ -1,31 +1,265 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { Card, Eyebrow, Page } from '@/components/Page';
-import { demoHistory, weeklyReadings } from '@/data/demo';
-import { colors } from '@/theme';
+import React, { useMemo, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { AlertTriangle, CheckCircle2, ChevronRight, Clock, Droplets, MinusCircle, Wifi, WifiOff } from 'lucide-react-native';
+import { Screen } from '@/components/layout/Screen';
+import { AreaChart, type ChartPoint } from '@/components/ui/AreaChart';
+import {
+  Caption,
+  Card,
+  DividedList,
+  EmptyState,
+  Heading,
+  IconTile,
+  SectionTitle,
+  SegmentedControl,
+  toneColor,
+  usePalette,
+} from '@/components/ui/Base';
+import { DetailList } from '@/components/ui/DetailList';
+import { BottomSheet, DropdownSelect } from '@/components/ui/Overlays';
+import { useAquaSense } from '@/context/AquaSenseContext';
+import type { TimeRangeFilter, WaterEvent, WaterEventType } from '@/types/aquasense';
+import { formatDateTime, formatDayMonth, formatLiters, formatTimeShort, getDateGroupLabel } from '@/utils/formatters';
+
+type EventFilter = 'todos' | 'llegada' | 'consumo' | 'nivel_bajo' | 'tanque_lleno';
+
+const EVENT_META: Record<WaterEventType, { icon: typeof Droplets; tone: 'accent' | 'amber' | 'green' | 'slate' | 'rose' }> = {
+  llegada: { icon: Droplets, tone: 'accent' },
+  consumo: { icon: MinusCircle, tone: 'slate' },
+  nivel_bajo: { icon: AlertTriangle, tone: 'amber' },
+  tanque_lleno: { icon: CheckCircle2, tone: 'green' },
+  sensor_sin_conexion: { icon: WifiOff, tone: 'rose' },
+  sensor_reconectado: { icon: Wifi, tone: 'green' },
+  ajuste_manual: { icon: Clock, tone: 'slate' },
+};
+
+const DAY = 24 * 60 * 60 * 1000;
 
 export default function HistoryScreen() {
+  const p = usePalette();
+  const { activeTank, setSimulatorOpen } = useAquaSense();
+  const { tankConfig, readings, events } = activeTank;
+  const [range, setRange] = useState<TimeRangeFilter>('7d');
+  const [eventFilter, setEventFilter] = useState<EventFilter>('todos');
+  const [selectedEvent, setSelectedEvent] = useState<WaterEvent | null>(null);
+  const [inspected, setInspected] = useState<number | null>(null);
+
+  // Referencia = última lectura recibida (así el rango sigue al sensor y el cálculo es puro)
+  const lastReadingMs = new Date(activeTank.tankState.lastReadingAt).getTime();
+  const cutoff = range === 'hoy' ? lastReadingMs - DAY : range === '7d' ? lastReadingMs - 7 * DAY : lastReadingMs - 30 * DAY;
+
+  const chartData = useMemo(
+    () =>
+      readings
+        .filter((r) => new Date(r.timestamp).getTime() >= cutoff)
+        .map((r) => ({
+          label: range === 'hoy' ? formatTimeShort(r.timestamp) : formatDayMonth(r.timestamp),
+          value: Math.round(r.levelPct),
+          liters: r.liters,
+          fullTime: formatDateTime(r.timestamp),
+        })) as (ChartPoint & { liters: number; fullTime: string })[],
+    [readings, cutoff, range]
+  );
+
+  const filteredEvents = useMemo(
+    () =>
+      events.filter((e) => {
+        if (new Date(e.timestamp).getTime() < cutoff) return false;
+        return eventFilter === 'todos' || e.type === eventFilter;
+      }),
+    [events, cutoff, eventFilter]
+  );
+
+  const groups = useMemo(() => {
+    const out: { label: string; items: WaterEvent[] }[] = [];
+    for (const evt of filteredEvents) {
+      const label = getDateGroupLabel(evt.timestamp);
+      const last = out[out.length - 1];
+      if (last && last.label === label) last.items.push(evt);
+      else out.push({ label, items: [evt] });
+    }
+    return out;
+  }, [filteredEvents]);
+
+  const summary = useMemo(() => {
+    let inflow = 0;
+    let out = 0;
+    for (const e of filteredEvents) {
+      if (e.deltaLiters > 0) inflow += e.deltaLiters;
+      if (e.deltaLiters < 0) out += Math.abs(e.deltaLiters);
+    }
+    const avg = chartData.length ? Math.round(chartData.reduce((a, d) => a + d.value, 0) / chartData.length) : 0;
+    return { inflow, out, avg };
+  }, [filteredEvents, chartData]);
+
+  const point = inspected !== null ? chartData[inspected] : undefined;
+
   return (
-    <Page title="Historial" subtitle="Consulta las lecturas recientes de tu tinaco.">
-      <Card>
-        <View style={styles.heading}><View><Eyebrow>Nivel de agua</Eyebrow><Text style={styles.chartTitle}>Últimos 7 días</Text></View><Text style={styles.average}>68% prom.</Text></View>
-        <View style={styles.chart}>
-          {weeklyReadings.map((reading) => <View key={reading.time} style={styles.barColumn}><Text style={styles.barValue}>{reading.level}%</Text><View style={styles.barTrack}><View style={[styles.bar, { height: `${reading.level}%` }]} /></View><Text style={styles.day}>{reading.time}</Text></View>)}
-        </View>
-      </Card>
-      <View style={styles.section}><Eyebrow>Lecturas y eventos</Eyebrow>
-        {demoHistory.map((item, index) => <Card key={`${item.time}-${item.event}`} style={styles.eventCard}>
-          <View style={[styles.eventDot, { backgroundColor: item.tone === 'warning' ? colors.amber : colors.teal }]} />
-          <View style={styles.eventCopy}><Text style={styles.eventTitle}>{item.event}</Text><Text style={styles.eventTime}>{item.time}</Text></View>
-          <Text style={[styles.eventValue, item.tone === 'warning' && styles.warningValue]}>{item.value}</Text>
-          {index < demoHistory.length - 1 ? <View style={styles.connector} /> : null}
-        </Card>)}
+    <Screen>
+      <View>
+        <Heading>Historial</Heading>
+        <Caption>{tankConfig.name} · Movimientos y lecturas simuladas</Caption>
       </View>
-    </Page>
+
+      <SegmentedControl
+        value={range}
+        onChange={(v) => {
+          setRange(v);
+          setInspected(null);
+        }}
+        options={[
+          { id: 'hoy', label: 'Día' },
+          { id: '7d', label: 'Semana' },
+          { id: '30d', label: 'Mes' },
+        ]}
+      />
+
+      <View style={{ gap: 6 }}>
+        <Card padded={false} style={{ flexDirection: 'row', paddingVertical: 12 }}>
+          {[
+            { label: 'Entradas', value: `+${formatLiters(summary.inflow)}`, color: toneColor(p, 'green') },
+            { label: 'Descensos', value: `-${formatLiters(summary.out)}`, color: p.textPrimary },
+            { label: 'Promedio', value: `${summary.avg} %`, color: p.accent },
+          ].map((s, i) => (
+            <View key={s.label} style={{ flex: 1, paddingHorizontal: 12, borderLeftWidth: i ? 0.5 : 0, borderColor: p.border }}>
+              <Caption style={{ fontWeight: '500' }}>{s.label}</Caption>
+              <Text style={{ marginTop: 2, fontSize: 15, fontWeight: '700', color: s.color }}>{s.value}</Text>
+            </View>
+          ))}
+        </Card>
+        <Caption style={{ paddingHorizontal: 4, fontSize: 11 }}>
+          Cifras estimadas a partir de variaciones simuladas del nivel, no de un caudalímetro físico.
+        </Caption>
+      </View>
+
+      <Card>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 12 }}>
+          <View style={{ flex: 1 }}>
+            <SectionTitle>Evolución del nivel (%)</SectionTitle>
+            <Caption>Toca o desliza para consultar una lectura</Caption>
+          </View>
+          <Text style={{ fontSize: 12, fontWeight: '600', color: toneColor(p, 'amber'), backgroundColor: 'rgba(245,158,11,0.12)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, overflow: 'hidden' }}>
+            Mín. {tankConfig.lowThresholdPct} %
+          </Text>
+        </View>
+        {chartData.length === 0 ? (
+          <View style={{ height: 200, alignItems: 'center', justifyContent: 'center' }}>
+            <Caption>Sin lecturas en este rango.</Caption>
+          </View>
+        ) : (
+          <AreaChart
+            data={chartData}
+            height={208}
+            yTicks={[0, 25, 50, 75, 100]}
+            thresholdPct={tankConfig.lowThresholdPct}
+            selectedIndex={inspected}
+            onSelect={(_, i) => setInspected(i)}
+          />
+        )}
+        {point && (
+          <View style={{ marginTop: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: p.surfaceMuted, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: p.textPrimary }}>
+                Lectura: {point.value} % · {formatLiters(point.liters)}
+              </Text>
+              <Caption>{point.fullTime}</Caption>
+            </View>
+            <Pressable onPress={() => setInspected(null)} style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: 8 }}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: p.accent }}>Ocultar</Text>
+            </Pressable>
+          </View>
+        )}
+      </Card>
+
+      <View style={{ gap: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <SectionTitle>Movimientos</SectionTitle>
+          <DropdownSelect
+            compact
+            title="Filtrar tipo de evento"
+            value={eventFilter}
+            onChange={setEventFilter}
+            options={[
+              { id: 'todos', label: 'Todos los eventos' },
+              { id: 'llegada', label: 'Llegada de agua' },
+              { id: 'consumo', label: 'Consumo' },
+              { id: 'nivel_bajo', label: 'Nivel bajo' },
+              { id: 'tanque_lleno', label: 'Tanque lleno' },
+            ]}
+          />
+        </View>
+
+        {groups.length === 0 ? (
+          <EmptyState
+            icon={<Clock size={24} color={p.accent} />}
+            title="Sin movimientos registrados"
+            description="No se encontraron eventos para este filtro. Prueba otro período o genera eventos en el simulador."
+            actionLabel="Abrir simulador"
+            onAction={() => setSimulatorOpen(true)}
+          />
+        ) : (
+          groups.map((group) => (
+            <View key={group.label} style={{ gap: 6 }}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: p.textMuted, textTransform: 'capitalize' }}>{group.label}</Text>
+              <DividedList>
+                {group.items.map((evt) => {
+                  const meta = EVENT_META[evt.type] ?? EVENT_META.ajuste_manual;
+                  const Icon = meta.icon;
+                  const pos = evt.deltaLiters > 0;
+                  const neg = evt.deltaLiters < 0;
+                  return (
+                    <Pressable
+                      key={evt.id}
+                      accessibilityRole="button"
+                      onPress={() => setSelectedEvent(evt)}
+                      style={({ pressed }) => ({ minHeight: 60, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.75 : 1 })}
+                    >
+                      <IconTile tone={meta.tone}>
+                        <Icon size={18} color={toneColor(p, meta.tone)} />
+                      </IconTile>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 14, fontWeight: '500', color: p.textPrimary }}>{evt.title}</Text>
+                        <Caption>
+                          {formatTimeShort(evt.timestamp)} · Nivel {Math.round(evt.levelPctAfter)} %
+                        </Caption>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={{ fontSize: 14, fontWeight: '600', color: pos ? toneColor(p, 'green') : neg ? p.textPrimary : p.textMuted }}>
+                          {pos ? '+' : ''}
+                          {evt.deltaLiters !== 0 ? `${evt.deltaLiters} L` : '—'}
+                        </Text>
+                        {evt.deltaPct !== 0 && (
+                          <Caption>
+                            {evt.deltaPct > 0 ? '+' : ''}
+                            {Math.round(evt.deltaPct)} %
+                          </Caption>
+                        )}
+                      </View>
+                      <ChevronRight size={16} color={p.textMuted} />
+                    </Pressable>
+                  );
+                })}
+              </DividedList>
+            </View>
+          ))
+        )}
+      </View>
+
+      <BottomSheet open={Boolean(selectedEvent)} onClose={() => setSelectedEvent(null)} title={selectedEvent?.title ?? ''} subtitle="Detalle del movimiento">
+        {selectedEvent && (
+          <View style={{ gap: 14, paddingBottom: 8 }}>
+            <Text style={{ fontSize: 14, lineHeight: 21, color: p.textSecondary }}>{selectedEvent.description}</Text>
+            <DetailList
+              rows={[
+                { label: 'Fecha y hora', value: formatDateTime(selectedEvent.timestamp) },
+                { label: 'Nivel', value: `${Math.round(selectedEvent.levelPctBefore)} % → ${Math.round(selectedEvent.levelPctAfter)} %`, strong: true },
+                { label: 'Volumen', value: `${formatLiters(selectedEvent.litersBefore)} → ${formatLiters(selectedEvent.litersAfter)}`, strong: true },
+                { label: 'Variación', value: `${selectedEvent.deltaLiters > 0 ? '+' : ''}${selectedEvent.deltaLiters} L` },
+              ]}
+            />
+          </View>
+        )}
+      </BottomSheet>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  heading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, chartTitle: { color: colors.ink, fontSize: 17, fontWeight: '700', marginTop: 4 }, average: { color: colors.teal, backgroundColor: colors.tealPale, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 14, fontSize: 10, fontWeight: '700' },
-  chart: { height: 155, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingTop: 15 }, barColumn: { flex: 1, alignItems: 'center', gap: 5 }, barValue: { color: colors.muted, fontSize: 9 }, barTrack: { height: 100, width: 19, borderRadius: 10, backgroundColor: colors.bluePale, justifyContent: 'flex-end', overflow: 'hidden' }, bar: { width: '100%', borderRadius: 10, backgroundColor: colors.teal }, day: { color: colors.muted, fontSize: 10 },
-  section: { gap: 10 }, eventCard: { flexDirection: 'row', alignItems: 'center', paddingVertical: 13, gap: 11, position: 'relative' }, eventDot: { width: 9, height: 9, borderRadius: 5 }, eventCopy: { flex: 1, gap: 4 }, eventTitle: { color: colors.ink, fontSize: 13, fontWeight: '700' }, eventTime: { color: colors.muted, fontSize: 10 }, eventValue: { color: colors.teal, fontSize: 14, fontWeight: '800' }, warningValue: { color: colors.amber }, connector: { position: 'absolute', left: 19, top: 42, height: 17, width: 1, backgroundColor: colors.border },
-});

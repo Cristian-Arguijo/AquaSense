@@ -1,35 +1,180 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { Card, Eyebrow, Page } from '@/components/Page';
-import { demoAlerts } from '@/data/demo';
-import { colors } from '@/theme';
+import React, { useMemo, useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { AlertTriangle, BellOff, Check, CheckCheck, CheckCircle2, Droplets, Eye, WifiOff } from 'lucide-react-native';
+import { Screen } from '@/components/layout/Screen';
+import {
+  Caption,
+  DividedList,
+  EmptyState,
+  FilterChip,
+  Heading,
+  IconTile,
+  PrimaryButton,
+  toneColor,
+  usePalette,
+} from '@/components/ui/Base';
+import { DetailList } from '@/components/ui/DetailList';
+import { BottomSheet, ContextMenu } from '@/components/ui/Overlays';
+import { useAquaSense } from '@/context/AquaSenseContext';
+import type { AlertItem, AlertType } from '@/types/aquasense';
+import { formatDateTime, formatTimeShort, getDateGroupLabel } from '@/utils/formatters';
 
-const alertStyles = {
-  warning: { bg: colors.amberPale, fg: colors.amber, symbol: '!' },
-  info: { bg: colors.bluePale, fg: colors.blue, symbol: '↗' },
-  success: { bg: colors.greenPale, fg: colors.green, symbol: '✓' },
-} as const;
+type AlertFilter = 'todas' | 'no_leidas' | AlertType;
+
+const VISUALS: Record<AlertType, { icon: typeof Droplets; tone: 'accent' | 'amber' | 'green' | 'slate' }> = {
+  llegada: { icon: Droplets, tone: 'accent' },
+  nivel_bajo: { icon: AlertTriangle, tone: 'amber' },
+  tanque_lleno: { icon: CheckCircle2, tone: 'green' },
+  sensor_sin_conexion: { icon: WifiOff, tone: 'slate' },
+};
 
 export default function AlertsScreen() {
+  const p = usePalette();
+  const { activeTank, unreadAlertsCount, markAlertRead, markAlertUnread, markAllAlertsRead, setSimulatorOpen } =
+    useAquaSense();
+  const [filter, setFilter] = useState<AlertFilter>('todas');
+  const [selected, setSelected] = useState<AlertItem | null>(null);
+
+  const filtered = useMemo(
+    () =>
+      activeTank.alerts.filter((a) => {
+        if (filter === 'todas') return true;
+        if (filter === 'no_leidas') return !a.read;
+        return a.type === filter;
+      }),
+    [activeTank.alerts, filter]
+  );
+
+  const groups = useMemo(() => {
+    const out: { label: string; items: AlertItem[] }[] = [];
+    for (const item of filtered) {
+      const label = getDateGroupLabel(item.timestamp);
+      const last = out[out.length - 1];
+      if (last && last.label === label) last.items.push(item);
+      else out.push({ label, items: [item] });
+    }
+    return out;
+  }, [filtered]);
+
+  const chips: { id: AlertFilter; label: string; count?: number }[] = [
+    { id: 'todas', label: 'Todas', count: activeTank.alerts.length },
+    { id: 'no_leidas', label: 'No leídas', count: unreadAlertsCount },
+    { id: 'llegada', label: 'Llegada de agua' },
+    { id: 'nivel_bajo', label: 'Nivel bajo' },
+    { id: 'tanque_lleno', label: 'Tanque lleno' },
+    { id: 'sensor_sin_conexion', label: 'Sensor' },
+  ];
+
   return (
-    <Page title="Alertas" subtitle="Avisos y cambios importantes de tu sistema.">
-      <Card style={styles.summary}><View style={styles.summaryIcon}><Text style={styles.summaryGlyph}>!</Text></View><View style={styles.summaryCopy}><Text style={styles.summaryTitle}>Todo bajo control</Text><Text style={styles.summaryText}>Tu tinaco está en un nivel saludable.</Text></View></Card>
-      <Eyebrow>Recientes</Eyebrow>
-      {demoAlerts.map((alert) => {
-        const tone = alertStyles[alert.severity];
-        return (
-          <Card key={alert.id}>
-            <View style={styles.row}><View style={[styles.icon, { backgroundColor: tone.bg }]}><Text style={[styles.glyph, { color: tone.fg }]}>{tone.symbol}</Text></View><View style={styles.copy}><View style={styles.titleRow}><Text style={styles.title}>{alert.title}</Text>{alert.unread ? <View style={styles.unread} /> : null}</View><Text style={styles.description}>{alert.description}</Text><Text style={styles.time}>{alert.time}</Text></View></View>
-          </Card>
-        );
-      })}
-    </Page>
+    <Screen>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Heading>Alertas</Heading>
+          <Caption>
+            {unreadAlertsCount} {unreadAlertsCount === 1 ? 'pendiente' : 'pendientes'} · {activeTank.tankConfig.name}
+          </Caption>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          disabled={unreadAlertsCount === 0}
+          onPress={markAllAlertsRead}
+          style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: 12, borderWidth: 0.5, borderColor: p.border, backgroundColor: p.surface, opacity: unreadAlertsCount === 0 ? 0.45 : 1 }}
+        >
+          <CheckCheck size={14} color={p.accent} />
+          <Text style={{ fontSize: 12, fontWeight: '600', color: p.accent }}>Marcar todas</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ flexGrow: 0 }}>
+        {chips.map((c) => (
+          <FilterChip key={c.id} label={c.label} count={c.count} active={filter === c.id} onPress={() => setFilter(c.id)} />
+        ))}
+      </ScrollView>
+
+      {groups.length === 0 ? (
+        <EmptyState
+          icon={<BellOff size={24} color={p.accent} />}
+          title="Sin notificaciones aquí"
+          description="No hay alertas registradas para este filtro. Puedes probar eventos en el simulador para generar nuevas notificaciones."
+          actionLabel="Abrir simulador"
+          onAction={() => setSimulatorOpen(true)}
+        />
+      ) : (
+        groups.map((group) => (
+          <View key={group.label} style={{ gap: 6 }}>
+            <Text style={{ fontSize: 12, fontWeight: '600', color: p.textMuted, textTransform: 'capitalize' }}>{group.label}</Text>
+            <DividedList>
+              {group.items.map((alert) => {
+                const v = VISUALS[alert.type];
+                const Icon = v.icon;
+                return (
+                  <View key={alert.id} style={{ flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 8 }}>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setSelected(alert)}
+                      style={({ pressed }) => ({ flex: 1, flexDirection: 'row', gap: 12, paddingTop: 4, opacity: pressed ? 0.75 : 1 })}
+                    >
+                      <View>
+                        <IconTile tone={v.tone}>
+                          <Icon size={18} color={toneColor(p, v.tone)} />
+                        </IconTile>
+                        {!alert.read && (
+                          <View
+                            accessibilityLabel="No leída"
+                            style={{ position: 'absolute', right: -2, top: -2, width: 11, height: 11, borderRadius: 6, backgroundColor: p.accent, borderWidth: 2, borderColor: p.canvas }}
+                          />
+                        )}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                          <Text style={{ flex: 1, fontSize: 14, fontWeight: alert.read ? '500' : '700', color: alert.read ? p.textSecondary : p.textPrimary }}>
+                            {alert.title}
+                          </Text>
+                          <Caption>{formatTimeShort(alert.timestamp)}</Caption>
+                        </View>
+                        <Caption style={{ marginTop: 2 }}>{alert.description}</Caption>
+                      </View>
+                    </Pressable>
+                    <ContextMenu
+                      label={`Opciones para ${alert.title}`}
+                      items={[
+                        alert.read
+                          ? { id: 'unread', label: 'Marcar como no leída', icon: <Check size={18} color="#94A3B8" />, onSelect: () => markAlertUnread(alert.id) }
+                          : { id: 'read', label: 'Marcar como leída', icon: <Check size={18} color="#10B981" />, onSelect: () => markAlertRead(alert.id) },
+                        { id: 'details', label: 'Ver detalle', icon: <Eye size={18} color="#006DAD" />, onSelect: () => setSelected(alert) },
+                      ]}
+                    />
+                  </View>
+                );
+              })}
+            </DividedList>
+          </View>
+        ))
+      )}
+
+      <BottomSheet open={Boolean(selected)} onClose={() => setSelected(null)} title={selected?.title ?? ''} subtitle="Detalle de notificación">
+        {selected && (
+          <View style={{ gap: 14, paddingBottom: 8 }}>
+            <Text style={{ fontSize: 14, lineHeight: 21, color: p.textSecondary }}>{selected.description}</Text>
+            <DetailList
+              rows={[
+                { label: 'Estado', value: selected.read ? 'Leída' : 'Pendiente', strong: true },
+                { label: 'Fecha y hora', value: formatDateTime(selected.timestamp) },
+                { label: 'Tanque', value: activeTank.tankConfig.name },
+              ]}
+            />
+            {!selected.read && (
+              <PrimaryButton
+                label="Marcar como leída"
+                onPress={() => {
+                  markAlertRead(selected.id);
+                  setSelected(null);
+                }}
+              />
+            )}
+          </View>
+        )}
+      </BottomSheet>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  summary: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.tealPale, borderColor: '#C9E9E5' },
-  summaryIcon: { width: 38, height: 38, borderRadius: 13, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }, summaryGlyph: { color: colors.teal, fontSize: 17, fontWeight: '800' },
-  summaryCopy: { flex: 1, gap: 3 }, summaryTitle: { color: colors.tealDark, fontWeight: '700', fontSize: 14 }, summaryText: { color: colors.tealDark, fontSize: 12 },
-  row: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' }, icon: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }, glyph: { fontSize: 17, fontWeight: '800' },
-  copy: { flex: 1, gap: 5 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 }, title: { color: colors.ink, fontSize: 14, fontWeight: '700' }, description: { color: colors.muted, fontSize: 12, lineHeight: 18 }, time: { color: colors.muted, fontSize: 10, marginTop: 2 }, unread: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.teal },
-});
