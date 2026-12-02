@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { router } from 'expo-router';
 import {
   ArrowLeft,
   Bell,
@@ -35,6 +36,7 @@ import { BottomSheet, ConfirmationDialog, ModalDialog } from '@/components/ui/Ov
 import { useAquaSense } from '@/context/AquaSenseContext';
 import type { TankType } from '@/types/aquasense';
 import { formatLiters } from '@/utils/formatters';
+import { useSensor } from '@/context/SensorContext';
 
 type Section = 'root' | 'tank' | 'notifications' | 'device' | 'demo';
 type Field = 'name' | 'capacity' | 'type' | 'consumption' | 'threshold' | null;
@@ -116,6 +118,7 @@ export default function SettingsScreen() {
     resetDemo,
     showToast,
   } = useAquaSense();
+  const sensorContext = useSensor();
   const { tankConfig, tankState } = activeTank;
   const { alertPreferences, appearance, autoSimulationEnabled } = state;
 
@@ -176,6 +179,9 @@ export default function SettingsScreen() {
               <SettingRow key="t" icon={<Waves size={18} color={p.accent} />} label="Configuración de mi tanque" value={`${tankConfig.name} · ${formatLiters(tankConfig.capacityLiters)} · Mín. ${tankConfig.lowThresholdPct} %`} onPress={() => setSection('tank')} />,
               <SettingRow key="n" icon={<Bell size={18} color={toneColor(p, 'amber')} />} label="Preferencias de notificaciones" value={alertsSummary || 'Todas desactivadas'} onPress={() => setSection('notifications')} />,
               <SettingRow key="a" icon={<PaletteIcon size={18} color={p.accent} />} label="Apariencia" value={modeLabel} onPress={() => setAppearanceOpen(true)} />,
+              <SettingRow key="sensor-add" icon={<Cpu size={18} color={p.accent} />} label="Agregar otro sensor" description="Vincula un segundo sensor AquaSense" onPress={() => { sensorContext.beginAddingSensor(); router.push('/(onboarding)/scan-qr?add=1'); }} />,
+              <SettingRow key="sensor-wifi" icon={<Radio size={18} color={p.accent} />} label="Cambiar red WiFi" description="Configura la red de tu sensor" onPress={() => { sensorContext.beginAddingSensor(); router.push('/(onboarding)/wifi?add=1'); }} />,
+              <SettingRow key="sensor-unlink" icon={<RotateCcw size={18} color="#DC2626" />} label="Desvincular sensor" description={sensorContext.sensor?.id ?? tankConfig.sensorId} onPress={() => Alert.alert('¿Desvincular sensor?', 'Se cerrará el Dashboard hasta que vuelvas a vincular un sensor.', [{ text: 'Cancelar', style: 'cancel' }, { text: 'Desvincular', style: 'destructive', onPress: () => { sensorContext.unlinkSensor(); router.replace('/(onboarding)/has-sensor'); } }])} />,
             ]}
           </SettingsGroup>
 

@@ -24,6 +24,7 @@ import type {
   TankUnitData,
   ToastMessage,
 } from '../types/aquasense';
+import type { TankSetup } from '../types/sensor';
 
 interface AquaSenseContextValue {
   state: AquaSensePersistedState;
@@ -55,6 +56,7 @@ interface AquaSenseContextValue {
   updateTankConfig: (partial: Partial<TankConfig>) => void;
   updateAlertPreferences: (partial: Partial<AlertPreferences>) => void;
   updateAppearance: (partial: Partial<AppearanceConfig>) => void;
+  configureLinkedTank: (tank: TankSetup, sensorId: string, levelPct: number, addingSensor?: boolean) => void;
 }
 
 const AquaSenseContext = createContext<AquaSenseContextValue | null>(null);
@@ -246,6 +248,34 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setState((prev) => ({ ...prev, appearance: { ...prev.appearance, ...partial } }));
   }, []);
 
+  const configureLinkedTank = useCallback((tank: TankSetup, sensorId: string, levelPct: number, addingSensor = false) => {
+    setState((prev) => {
+      const current = getActiveTank(prev);
+      const target = addingSensor ? prev.tanks.find((unit) => unit.tankConfig.id !== prev.activeTankId) ?? current : current;
+      const config: TankConfig = {
+        ...target.tankConfig,
+        name: addingSensor ? `${tank.name} 2` : tank.name,
+        type: tank.type,
+        capacityLiters: tank.capacityLiters,
+        lowThresholdPct: tank.lowThresholdPct,
+        locationLabel: tank.zone || current.tankConfig.locationLabel,
+        sensorId,
+      };
+      const pct = Math.max(0, Math.min(100, levelPct));
+      const now = new Date().toISOString();
+      return {
+        ...prev,
+        activeTankId: config.id,
+        tanks: prev.tanks.map((unit) => unit.tankConfig.id === target.tankConfig.id ? {
+          ...unit,
+          tankConfig: config,
+          tankState: { ...unit.tankState, levelPct: pct, availableLiters: calculateLiters(pct, config.capacityLiters), sensorStatus: 'en_linea', lastReadingAt: now },
+          readings: [...unit.readings, { id: `onboarding_${Date.now()}`, timestamp: now, levelPct: pct, liters: calculateLiters(pct, config.capacityLiters) }].slice(-240),
+        } : unit),
+      };
+    });
+  }, []);
+
   const unreadAlertsCount = useMemo(
     () => activeTank.alerts.filter((a) => !a.read).length,
     [activeTank.alerts]
@@ -282,6 +312,7 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updateTankConfig,
       updateAlertPreferences,
       updateAppearance,
+      configureLinkedTank,
     }),
     [
       state, activeTank, hydrated, palette, isDarkActive, isSimulatorOpen, isAppearanceOpen,
@@ -290,6 +321,7 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       simulateFullTank, toggleSensorConnection, toggleAutoSimulation, resetDemo,
       markAlertRead, markAlertUnread, markAllAlertsRead, updateTankConfig,
       updateAlertPreferences, updateAppearance,
+      configureLinkedTank,
     ]
   );
 

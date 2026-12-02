@@ -1,0 +1,7 @@
+import { Linking, Text, View } from 'react-native'; import { PackageCheck, Wrench } from 'lucide-react-native'; import { router } from 'expo-router';
+import { OnboardingFrame, OnboardButton, OnboardCard } from '@/components/onboarding/OnboardingFrame'; import { useAquaSense } from '@/context/AquaSenseContext'; import { useSensor } from '@/context/SensorContext'; import { SENSOR_PURCHASE_URL } from '@/utils/config';
+export default function BuySensor() { const { palette: p } = useAquaSense(); const { logout, setStep } = useSensor(); return <OnboardingFrame title="Compra tu kit AquaSense" subtitle="Aún no tienes un sensor. Compra tu kit para empezar a monitorear tu tanque." step="Paso 3 de 5">
+  <OnboardCard><View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}><PackageCheck color={p.accent} /><Text style={{ color: p.textPrimary, fontWeight: '700', flex: 1 }}>Sensor de nivel y módulo de comunicación</Text></View><View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}><Wrench color={p.accent} /><Text style={{ color: p.textSecondary, flex: 1 }}>Incluye coordinación del servicio de instalación.</Text></View></OnboardCard>
+  <OnboardButton label="Comprar ahora" onPress={() => Linking.openURL(SENSOR_PURCHASE_URL)} /><OnboardButton label="Ya tengo mi sensor" secondary onPress={() => { setStep('tank-setup'); router.push('/(onboarding)/tank-setup'); }} /><OnboardButton label="Cerrar sesión" secondary onPress={() => { logout(); router.replace('/login'); }} />
+</OnboardingFrame>; }
+

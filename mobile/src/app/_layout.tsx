@@ -5,15 +5,21 @@ import { AquaSenseProvider, useAquaSense } from '@/context/AquaSenseContext';
 import { AppearanceSheet } from '@/components/sheets/AppearanceSheet';
 import { SimulatorSheet } from '@/components/sheets/SimulatorSheet';
 import { SnackbarHost } from '@/components/ui/Overlays';
+import { SensorProvider, useSensor } from '@/context/SensorContext';
+import { ActivityIndicator, View } from 'react-native';
 
 function Shell() {
-  const { palette } = useAquaSense();
+  const { palette, hydrated: aquaHydrated } = useAquaSense();
+  const sensor = useSensor();
+  if (!sensor.hydrated || !aquaHydrated) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.canvas }}><ActivityIndicator color={palette.accent} size="large" /></View>;
   return (
     <>
       <StatusBar style={palette.isDark ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.canvas } }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="tank-details" />
+        <Stack.Screen name="index" />
+        <Stack.Protected guard={!sensor.authenticated}><Stack.Screen name="login" /><Stack.Screen name="register" /></Stack.Protected>
+        <Stack.Protected guard={sensor.authenticated && (!sensor.sensorVinculado || sensor.addingSensor)}><Stack.Screen name="(onboarding)" /></Stack.Protected>
+        <Stack.Protected guard={sensor.authenticated && sensor.sensorVinculado}><Stack.Screen name="(tabs)" /><Stack.Screen name="tank-details" /></Stack.Protected>
       </Stack>
       <SimulatorSheet />
       <AppearanceSheet />
@@ -26,7 +32,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AquaSenseProvider>
-        <Shell />
+        <SensorProvider><Shell /></SensorProvider>
       </AquaSenseProvider>
     </SafeAreaProvider>
   );
