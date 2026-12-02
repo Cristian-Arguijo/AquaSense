@@ -38,6 +38,7 @@ import { AreaChart } from '@/components/ui/AreaChart';
 import { calculateEstimatedReserveDays } from '@/services/simulationService';
 import type { WaterEvent } from '@/types/aquasense';
 import { formatDateTime, formatLiters, formatRelativeTime, formatTimeShort, getTimeGreeting } from '@/utils/formatters';
+import { LowReserveBanner } from '@/components/pipas/LowReserveBanner';
 
 export default function HomeScreen() {
   const p = usePalette();
@@ -120,6 +121,7 @@ export default function HomeScreen() {
       </View>
 
       {(isArriving || isFull) && !isOffline && <SupplyBanner arriving={isArriving} level={Math.round(tankState.levelPct)} turno={lastTurno} racha={racha} />}
+      {isLow && !isOffline ? <LowReserveBanner days={reserveDays} onRequest={() => router.push({ pathname: '/pipas/new-request', params: { tankId: tankConfig.id } })} /> : <PrimaryButton label="Pedir pipa" onPress={() => router.push({ pathname: '/pipas/new-request', params: { tankId: tankConfig.id } })} />}
 
       {/* Tarjeta hero */}
       {/* Sin accessibilityRole="button": en web generaría <button> anidados (menú y ayuda dentro) */}

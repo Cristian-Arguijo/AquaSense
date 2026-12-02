@@ -17,6 +17,7 @@ import {
   Sliders,
   Tag,
   Waves,
+  Truck,
 } from 'lucide-react-native';
 import { Screen } from '@/components/layout/Screen';
 import {
@@ -179,6 +180,7 @@ export default function SettingsScreen() {
               <SettingRow key="t" icon={<Waves size={18} color={p.accent} />} label="Configuración de mi tanque" value={`${tankConfig.name} · ${formatLiters(tankConfig.capacityLiters)} · Mín. ${tankConfig.lowThresholdPct} %`} onPress={() => setSection('tank')} />,
               <SettingRow key="n" icon={<Bell size={18} color={toneColor(p, 'amber')} />} label="Preferencias de notificaciones" value={alertsSummary || 'Todas desactivadas'} onPress={() => setSection('notifications')} />,
               <SettingRow key="a" icon={<PaletteIcon size={18} color={p.accent} />} label="Apariencia" value={modeLabel} onPress={() => setAppearanceOpen(true)} />,
+              <SettingRow key="pipas" icon={<Truck size={18} color={p.accent} />} label="Pipas de agua" description="Consulta tus pedidos y su estado" onPress={() => router.push('/pipas/history')} />,
               <SettingRow key="sensor-add" icon={<Cpu size={18} color={p.accent} />} label="Agregar otro sensor" description="Vincula un segundo sensor AquaSense" onPress={() => { sensorContext.beginAddingSensor(); router.push('/(onboarding)/scan-qr?add=1'); }} />,
               <SettingRow key="sensor-wifi" icon={<Radio size={18} color={p.accent} />} label="Cambiar red WiFi" description="Configura la red de tu sensor" onPress={() => { sensorContext.beginAddingSensor(); router.push('/(onboarding)/wifi?add=1'); }} />,
               <SettingRow key="sensor-unlink" icon={<RotateCcw size={18} color="#DC2626" />} label="Desvincular sensor" description={sensorContext.sensor?.id ?? tankConfig.sensorId} onPress={() => Alert.alert('¿Desvincular sensor?', 'Se cerrará el Dashboard hasta que vuelvas a vincular un sensor.', [{ text: 'Cancelar', style: 'cancel' }, { text: 'Desvincular', style: 'destructive', onPress: () => { sensorContext.unlinkSensor(); router.replace('/(onboarding)/has-sensor'); } }])} />,

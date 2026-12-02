@@ -7,6 +7,7 @@ import { SimulatorSheet } from '@/components/sheets/SimulatorSheet';
 import { SnackbarHost } from '@/components/ui/Overlays';
 import { SensorProvider, useSensor } from '@/context/SensorContext';
 import { ActivityIndicator, View } from 'react-native';
+import { PipasProvider } from '@/context/PipasContext';
 
 function Shell() {
   const { palette, hydrated: aquaHydrated } = useAquaSense();
@@ -19,7 +20,7 @@ function Shell() {
         <Stack.Screen name="index" />
         <Stack.Protected guard={!sensor.authenticated}><Stack.Screen name="login" /><Stack.Screen name="register" /></Stack.Protected>
         <Stack.Protected guard={sensor.authenticated && (!sensor.sensorVinculado || sensor.addingSensor)}><Stack.Screen name="(onboarding)" /></Stack.Protected>
-        <Stack.Protected guard={sensor.authenticated && sensor.sensorVinculado}><Stack.Screen name="(tabs)" /><Stack.Screen name="tank-details" /></Stack.Protected>
+        <Stack.Protected guard={sensor.authenticated && sensor.sensorVinculado}><Stack.Screen name="(tabs)" /><Stack.Screen name="tank-details" /><Stack.Screen name="pipas" /></Stack.Protected>
       </Stack>
       <SimulatorSheet />
       <AppearanceSheet />
@@ -32,7 +33,7 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AquaSenseProvider>
-        <SensorProvider><Shell /></SensorProvider>
+        <SensorProvider><PipasProvider><Shell /></PipasProvider></SensorProvider>
       </AquaSenseProvider>
     </SafeAreaProvider>
   );
