@@ -19,14 +19,8 @@ function Shell() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.canvas } }}>
         <Stack.Screen name="index" />
         <Stack.Protected guard={!sensor.authenticated}><Stack.Screen name="login" /><Stack.Screen name="register" /></Stack.Protected>
-        <Stack.Screen name="(onboarding)/welcome" />
         <Stack.Protected guard={sensor.authenticated && (!sensor.sensorVinculado || sensor.addingSensor)}>
-          <Stack.Screen name="(onboarding)/has-sensor" />
-          <Stack.Screen name="(onboarding)/buy-sensor" />
-          <Stack.Screen name="(onboarding)/tank-setup" />
-          <Stack.Screen name="(onboarding)/scan-qr" />
-          <Stack.Screen name="(onboarding)/wifi" />
-          <Stack.Screen name="(onboarding)/verify" />
+          <Stack.Screen name="(onboarding)" />
         </Stack.Protected>
         <Stack.Protected guard={sensor.authenticated && sensor.sensorVinculado}><Stack.Screen name="(tabs)" /><Stack.Screen name="tank-details" /></Stack.Protected>
         <Stack.Protected guard={sensor.authenticated && sensor.sensorVinculado}><Stack.Screen name="pipas" /></Stack.Protected>
