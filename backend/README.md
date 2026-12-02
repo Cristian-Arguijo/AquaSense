@@ -1,13 +1,8 @@
 # Backend AquaSense
 
-API FastAPI para recibir y consultar telemetría del sensor. La implementación se entrega por fases; esta primera fase deja lista la estructura, la configuración, la base SQLAlchemy, la seguridad base y `GET /health`.
+API FastAPI para vincular dispositivos, recibir mediciones del ESP32 y consultar el nivel e historial de los tanques.
 
-## Requisitos
-
-- Python 3.11 o superior.
-- PowerShell y Git para Windows.
-
-## Preparar el entorno (PowerShell)
+## Preparación y arranque en Windows PowerShell
 
 Desde la raíz del repositorio:
 
@@ -19,27 +14,102 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Edita `.env` y sustituye `ADMIN_KEY`, `APP_API_KEY` y los tokens de `DEVICE_TOKENS`. No publiques `.env`.
-
-## Ejecutar
-
-Desde `backend/`:
+Configura valores privados para `ADMIN_KEY`, `APP_API_KEY` y `DEVICE_TOKENS` en `backend/.env`. Arranca el backend en una primera terminal:
 
 ```powershell
 uvicorn app.main:app --port 8000 --reload
 ```
 
-Abre `http://127.0.0.1:8000/health` y `http://127.0.0.1:8000/docs`.
+En una segunda terminal PowerShell, desde `backend/`, inicia el túnel:
 
-La prueba inicial de salud se ejecuta con `python -m pytest` desde `backend/`.
+```powershell
+cloudflared tunnel --protocol http2 --url http://localhost:8000
+```
 
-La base por defecto es SQLite (`aquasense.db`). Para cambiar de motor, establece `DATABASE_URL` en `.env`; por ejemplo, una URL SQLAlchemy de PostgreSQL con su driver instalado.
+Orden recomendado: **backend → túnel → actualizar URL en firmware/app → simulación Wokwi → app móvil**. La API local está en `http://localhost:8000`, salud en `/health` y documentación en `/docs`.
 
-## Estado de esta fase
+### Si se reinicia el túnel
 
-- `GET /health` comprueba que la API y la base estén disponibles.
-- Las tablas de tanques, dispositivos y lecturas se crean al iniciar.
-- Los routers de lectura, tanques y dispositivos están preparados para las fases siguientes.
-- Las cabeceras de administración, app y dispositivo ya tienen validadores base; todavía no hay endpoints de escritura o consulta.
+1. Deja el backend corriendo y vuelve a ejecutar `cloudflared tunnel --protocol http2 --url http://localhost:8000`.
+2. Copia la nueva URL HTTPS que imprime cloudflared, con formato `https://xxxx.trycloudflare.com`.
+3. Sustituye la URL base anterior por esa URL en la configuración del firmware Wokwi y en la configuración de la app móvil.
+4. Guarda/aplica ambos cambios, reinicia la simulación Wokwi y vuelve a abrir o actualizar la app. Comprueba `/health` usando la nueva URL.
 
-Las lecturas, el vínculo Wokwi, conversión de nivel, semilla y guía de túnel se incorporarán en las fases siguientes.
+## Vincular un dispositivo
+
+`POST /api/devices/link` requiere `x-admin-key` y crea o actualiza el tanque y su vínculo de forma idempotente. El mismo dispositivo no puede moverse a otro tanque mediante esta ruta (responde `409`).
+
+```powershell
+$base = "http://localhost:8000"
+$admin = "valor-de-ADMIN_KEY-en-.env"
+$appKey = "valor-de-APP_API_KEY-en-.env"
+$deviceToken = "token-de-DEVICE_TOKENS-en-.env"
+$link = @{ deviceId = "AQS-000123"; tankId = "tank-1"; name = "Cisterna casa"; capacityLiters = 1000; usableHeightCm = 120; lowThresholdPercent = 20 } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "$base/api/devices/link" -Headers @{ "x-admin-key" = $admin } -ContentType "application/json" -Body $link
+```
+
+Resultado esperado: `deviceId` igual a `AQS-000123`, `tankId` igual a `tank-1` y mensaje `Dispositivo vinculado correctamente.`
+
+## Verificación de extremo a extremo
+
+Los ejemplos usan PowerShell desde `backend/`. Para ejecutar las mismas llamadas contra el túnel, cambia `$base` por la URL HTTPS actual.
+
+Equivalentes con `curl.exe` (sustituye los valores de las llaves por los de `.env`):
+
+```powershell
+curl.exe "$base/health"
+curl.exe -X POST "$base/api/devices/link" -H "x-admin-key: $admin" -H "Content-Type: application/json" -d '{"deviceId":"AQS-000123","tankId":"tank-1","name":"Cisterna casa","capacityLiters":1000,"usableHeightCm":120,"lowThresholdPercent":20}'
+curl.exe -X POST "$base/api/readings" -H "x-device-token: $deviceToken" -H "Content-Type: application/json" -d '{"deviceId":"AQS-000123","distanceCm":45.6}'
+curl.exe "$base/api/tanks/tank-1/level" -H "x-app-key: $appKey"
+curl.exe "$base/api/tanks/tank-1/readings?limit=50" -H "x-app-key: $appKey"
+```
+
+Resultados esperados: salud `ok`; vínculo confirmado; lectura aceptada con valores calculados; nivel con sus campos actuales; historial como lista en orden descendente por fecha.
+
+### Salud
+
+```powershell
+Invoke-RestMethod -Uri "$base/health"
+```
+
+Esperado: `status: ok`, `database: ok`.
+
+### Vincular tanque y dispositivo
+
+Usa el bloque `$link` y la llamada `POST /api/devices/link` de la sección anterior. Esperado: confirmación del vínculo; repetirla no crea duplicados.
+
+### Enviar una lectura
+
+```powershell
+$reading = @{ deviceId = "AQS-000123"; distanceCm = 45.6 } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "$base/api/readings" -Headers @{ "x-device-token" = $deviceToken } -ContentType "application/json" -Body $reading
+```
+
+Esperado: `readingId`, `levelCm`, `percent`, `liters`, `createdAt` y el mensaje `Lectura recibida y guardada.`. El backend guarda la distancia cruda y calcula el nivel usando la media móvil de hasta tres mediciones.
+
+### Consultar nivel
+
+```powershell
+Invoke-RestMethod -Uri "$base/api/tanks/tank-1/level" -Headers @{ "x-app-key" = $appKey }
+```
+
+Esperado: `tankId`, `percent`, `liters`, `distanceCm`, `serviceState`, `lastReadingAt` y `sensorOnline`. Sin lecturas, el nivel devuelve ceros, `distanceCm` y `lastReadingAt` nulos, `sin_agua` y `sensorOnline: false`.
+
+### Consultar historial
+
+```powershell
+Invoke-RestMethod -Uri "$base/api/tanks/tank-1/readings?limit=50" -Headers @{ "x-app-key" = $appKey }
+```
+
+Esperado: lista de lecturas del tanque desde la más reciente a la más antigua. Se pueden añadir `from` y `to` con fechas ISO 8601, por ejemplo `?from=2026-12-02T00:00:00Z&to=2026-12-03T00:00:00Z&limit=100`.
+
+## Seguridad y configuración
+
+- `POST /api/devices/link`: header `x-admin-key` comparado con `ADMIN_KEY`.
+- `POST /api/readings`: header `x-device-token`, validado contra `DEVICE_TOKENS` (`device-id:token,otro-id:token`).
+- `GET /api/tanks/{tank_id}/level` y `/readings`: header `x-app-key`, comparado con `APP_API_KEY`.
+- `SENSOR_ONLINE_MINUTES` controla cuándo una lectura deja de considerar el sensor en línea (por defecto, 2 minutos).
+- La base predeterminada es SQLite (`aquasense.db`); `DATABASE_URL` permite otro motor SQLAlchemy con su driver instalado.
+- `python seed.py` crea o actualiza de forma idempotente `tank-1` y su vínculo con `AQS-000123`.
+
+Las pruebas automatizadas se ejecutan desde `backend/` con `python -m pytest`.

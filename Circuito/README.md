@@ -4,7 +4,7 @@ Firmware para el ESP32 simulado que mide la distancia con el HC-SR04 y envía la
 
 El proyecto de PlatformIO/Wokwi está en `Circuito/` (esta carpeta), no dentro de `mobile/`. El diagrama y el cableado se conservan; el LED azul indica `STATUS`, no controla una bomba.
 
-> **Estado de integración:** el firmware envía `POST /api/readings`, pero el backend actual solo tiene `GET /health`. Hasta implementar el endpoint en la Fase 2 del backend, el firmware recibirá 404 y no podrá guardar lecturas. La app tampoco mostrará estas lecturas hasta completar su conexión al backend.
+> **Estado de integración:** el backend ya recibe `POST /api/readings`. Para que el firmware guarde lecturas, su `deviceId` debe estar vinculado a un tanque en la base de datos y su token debe coincidir con `DEVICE_TOKENS`. La ruta de vinculación aún está pendiente. La app tampoco mostrará estas lecturas hasta completar su conexión al backend.
 
 ## Requisitos
 
@@ -96,7 +96,7 @@ cd mobile
 npx expo start -c
 ```
 
-La lectura física/simulada no aparecerá en la app hasta que se completen el endpoint del backend y la integración del frontend. No confundas el simulador local actual de la app con datos que ya hayan llegado por la API.
+La lectura física/simulada no aparecerá en la app hasta completar su integración con el backend. No confundas el simulador local actual de la app con datos que ya hayan llegado por la API.
 
 ## Qué hace el firmware
 
@@ -129,7 +129,7 @@ Si cambias también la URL configurada en una app que ya esté conectada al back
 
 ## Pruebas de verificación
 
-Estas pruebas requieren que el backend tenga `POST /api/readings` implementado y que el dispositivo esté vinculado. Mientras esas condiciones no se cumplan, un 404 puede deberse a que la ruta aún no existe.
+Estas pruebas requieren que el backend tenga `POST /api/readings` activo, que el token sea válido y que el dispositivo esté vinculado a un tanque. Un 404 `DEVICE_NOT_LINKED` indica que falta el vínculo en la base de datos; un 404 de ruta indica que el proceso de backend está desactualizado.
 
 | Prueba | Acción | Resultado esperado |
 |---|---|---|
