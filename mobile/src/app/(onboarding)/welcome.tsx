@@ -30,7 +30,6 @@ export default function Welcome() {
   const sensor = useSensor();
 
   const continueOnboarding = () => {
-    sensor.login();
     sensor.completeWelcome();
     router.replace('/(onboarding)/has-sensor');
   };
@@ -61,13 +60,6 @@ export default function Welcome() {
           <Pressable accessibilityRole="button" onPress={continueOnboarding} style={{ width: '100%', minHeight: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: p.accent }}>
             <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 16 }}>Comenzar</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => router.push('/login')} style={{ width: '100%', minHeight: 52, marginTop: 10, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: p.surface, borderWidth: 1.5, borderColor: p.border }}>
-            <Text style={{ color: p.textPrimary, fontWeight: '700', fontSize: 15 }}>Ya tengo una cuenta</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={continueOnboarding} style={{ minHeight: 48, paddingHorizontal: 12, marginTop: 2, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: p.accent, fontWeight: '700', fontSize: 15 }}>Continuar sin cuenta</Text>
-          </Pressable>
-
           <Text style={{ marginTop: 'auto', paddingTop: 26, textAlign: 'center', color: p.textMuted, fontSize: 12 }}>«No pierdas tu turno de agua»</Text>
         </ScrollView>
       </LinearGradient>

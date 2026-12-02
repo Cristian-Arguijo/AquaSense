@@ -8,22 +8,23 @@ import { SnackbarHost } from '@/components/ui/Overlays';
 import { SensorProvider, useSensor } from '@/context/SensorContext';
 import { ActivityIndicator, View } from 'react-native';
 import { PipasProvider } from '@/context/PipasContext';
+import { AuthProvider, useAuth } from '@/context/AuthContext';
 
 function Shell() {
   const { palette, hydrated: aquaHydrated } = useAquaSense();
+  const auth = useAuth();
   const sensor = useSensor();
-  if (!sensor.hydrated || !aquaHydrated) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.canvas }}><ActivityIndicator color={palette.accent} size="large" /></View>;
+  if (auth.status === 'cargando' || !sensor.hydrated || !aquaHydrated) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.canvas }}><ActivityIndicator color={palette.accent} size="large" /></View>;
   return (
     <>
       <StatusBar style={palette.isDark ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.canvas } }}>
         <Stack.Screen name="index" />
-        <Stack.Protected guard={!sensor.authenticated}><Stack.Screen name="login" /><Stack.Screen name="register" /></Stack.Protected>
-        <Stack.Protected guard={sensor.authenticated && (!sensor.sensorVinculado || sensor.addingSensor)}>
+        <Stack.Protected guard={!auth.isAuthenticated}><Stack.Screen name="(auth)" /></Stack.Protected>
+        <Stack.Protected guard={auth.isAuthenticated && (!sensor.sensorVinculado || sensor.addingSensor)}>
           <Stack.Screen name="(onboarding)" />
         </Stack.Protected>
-        <Stack.Protected guard={sensor.authenticated && sensor.sensorVinculado}><Stack.Screen name="(tabs)" /><Stack.Screen name="tank-details" /></Stack.Protected>
-        <Stack.Protected guard={sensor.authenticated && sensor.sensorVinculado}><Stack.Screen name="pipas" /></Stack.Protected>
+        <Stack.Protected guard={auth.isAuthenticated && sensor.sensorVinculado}><Stack.Screen name="(tabs)" /><Stack.Screen name="tank-details" /><Stack.Screen name="pipas" /></Stack.Protected>
       </Stack>
       <SimulatorSheet />
       <AppearanceSheet />
@@ -35,9 +36,7 @@ function Shell() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <AquaSenseProvider>
-        <SensorProvider><PipasProvider><Shell /></PipasProvider></SensorProvider>
-      </AquaSenseProvider>
+      <AuthProvider><AquaSenseProvider><SensorProvider><PipasProvider><Shell /></PipasProvider></SensorProvider></AquaSenseProvider></AuthProvider>
     </SafeAreaProvider>
   );
 }

@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { NewPipaRequest, PipaRequest, Provider, ProviderFilters, Rating, RequestStatus } from '@/types/pipa';
 
 const STORAGE_KEY = 'aquasense_pipa_requests_v1';
+let ownerId: string | null = null;
+const storageKey = () => ownerId ? `${STORAGE_KEY}_${ownerId}` : STORAGE_KEY;
 const wait = (ms = 500) => new Promise((resolve) => setTimeout(resolve, ms));
 const now = () => new Date().toISOString();
 let scenario: 'normal' | 'empty' | 'error' = 'normal';
@@ -15,8 +17,8 @@ export const mockProviders: Provider[] = [
   { id: 'pipa-06', name: 'Pipas El Roble', capacitiesLiters: [3000, 6000], coverage: ['Centro', 'Palmira'], hours: 'Lun–Vie · 9:00 a. m.–3:00 p. m.', rating: 4.1, reviewCount: 14, available: false, priceReference: 'Desde L 900 · precio definido por el proveedor', phone: '+50499910006', comments: [{ author: 'Elena F.', text: 'Atención cordial.', rating: 4 }] },
 ];
 
-async function load(): Promise<PipaRequest[]> { try { const raw = await AsyncStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) as PipaRequest[] : []; } catch { return []; } }
-async function save(requests: PipaRequest[]) { await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(requests)); }
+async function load(): Promise<PipaRequest[]> { try { const raw = await AsyncStorage.getItem(storageKey()); return raw ? JSON.parse(raw) as PipaRequest[] : []; } catch { return []; } }
+async function save(requests: PipaRequest[]) { await AsyncStorage.setItem(storageKey(), JSON.stringify(requests)); }
 const active = (status: RequestStatus) => ['enviada', 'aceptada', 'en_camino', 'entregada'].includes(status);
 const providerById = (id: string) => mockProviders.find((provider) => provider.id === id);
 async function transitionRequest(id: string, next: RequestStatus): Promise<PipaRequest> {
@@ -42,7 +44,8 @@ export interface PipasService {
   respondToRequest(requestId: string, accept: boolean): Promise<PipaRequest>;
 }
 
-export const pipasService: PipasService & { setScenario: (next: 'normal' | 'empty' | 'error') => void } = {
+export const pipasService: PipasService & { setScenario: (next: 'normal' | 'empty' | 'error') => void; setOwner: (userId: string | null) => void } = {
+  setOwner(userId: string | null) { ownerId = userId; },
   setScenario(next) { scenario = next; },
   async listProviders(filters = {}) {
     await wait();

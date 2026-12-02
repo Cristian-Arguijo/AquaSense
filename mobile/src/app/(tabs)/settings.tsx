@@ -38,8 +38,9 @@ import { useAquaSense } from '@/context/AquaSenseContext';
 import type { TankType } from '@/types/aquasense';
 import { formatLiters } from '@/utils/formatters';
 import { useSensor } from '@/context/SensorContext';
+import { useAuth } from '@/context/AuthContext';
 
-type Section = 'root' | 'tank' | 'notifications' | 'device' | 'demo';
+type Section = 'root' | 'tank' | 'notifications' | 'device' | 'demo' | 'profile';
 type Field = 'name' | 'capacity' | 'type' | 'consumption' | 'threshold' | null;
 
 const SettingRow: React.FC<{
@@ -120,6 +121,7 @@ export default function SettingsScreen() {
     showToast,
   } = useAquaSense();
   const sensorContext = useSensor();
+  const auth = useAuth();
   const { tankConfig, tankState } = activeTank;
   const { alertPreferences, appearance, autoSimulationEnabled } = state;
 
@@ -133,6 +135,13 @@ export default function SettingsScreen() {
   const [draftThreshold, setDraftThreshold] = useState(tankConfig.lowThresholdPct);
   const [draftType, setDraftType] = useState<TankType>(tankConfig.type);
   const [error, setError] = useState<string | null>(null);
+  const [profileName, setProfileName] = useState(auth.user?.name ?? '');
+  const [profileContact, setProfileContact] = useState(auth.user?.contact ?? '');
+  const [profileZone, setProfileZone] = useState(auth.user?.zone ?? '');
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   const openEditor = (f: Field) => {
     setError(null);
@@ -177,6 +186,7 @@ export default function SettingsScreen() {
 
           <SettingsGroup>
             {[
+              <SettingRow key="profile" icon={<Info size={18} color={p.accent} />} label="Mis datos de cuenta" description={auth.user?.contact} onPress={() => { setProfileName(auth.user?.name ?? ''); setProfileContact(auth.user?.contact ?? ''); setProfileZone(auth.user?.zone ?? ''); setSection('profile'); }} />,
               <SettingRow key="t" icon={<Waves size={18} color={p.accent} />} label="Configuración de mi tanque" value={`${tankConfig.name} · ${formatLiters(tankConfig.capacityLiters)} · Mín. ${tankConfig.lowThresholdPct} %`} onPress={() => setSection('tank')} />,
               <SettingRow key="n" icon={<Bell size={18} color={toneColor(p, 'amber')} />} label="Preferencias de notificaciones" value={alertsSummary || 'Todas desactivadas'} onPress={() => setSection('notifications')} />,
               <SettingRow key="a" icon={<PaletteIcon size={18} color={p.accent} />} label="Apariencia" value={modeLabel} onPress={() => setAppearanceOpen(true)} />,
@@ -184,6 +194,8 @@ export default function SettingsScreen() {
               <SettingRow key="sensor-add" icon={<Cpu size={18} color={p.accent} />} label="Agregar otro sensor" description="Vincula un segundo sensor AquaSense" onPress={() => { sensorContext.beginAddingSensor(); router.push('/(onboarding)/scan-qr?add=1'); }} />,
               <SettingRow key="sensor-wifi" icon={<Radio size={18} color={p.accent} />} label="Cambiar red WiFi" description="Configura la red de tu sensor" onPress={() => { sensorContext.beginAddingSensor(); router.push('/(onboarding)/wifi?add=1'); }} />,
               <SettingRow key="sensor-unlink" icon={<RotateCcw size={18} color="#DC2626" />} label="Desvincular sensor" description={sensorContext.sensor?.id ?? tankConfig.sensorId} onPress={() => Alert.alert('¿Desvincular sensor?', 'Se cerrará el Dashboard hasta que vuelvas a vincular un sensor.', [{ text: 'Cancelar', style: 'cancel' }, { text: 'Desvincular', style: 'destructive', onPress: () => { sensorContext.unlinkSensor(); router.replace('/(onboarding)/has-sensor'); } }])} />,
+              <SettingRow key="signout" icon={<RotateCcw size={18} color={p.accent} />} label="Cerrar sesión" description="Sal de tu cuenta en este dispositivo" onPress={() => Alert.alert('¿Cerrar sesión?', 'Podrás volver a entrar con tu correo o teléfono.', [{ text: 'Cancelar', style: 'cancel' }, { text: 'Cerrar sesión', onPress: () => { void auth.signOut().then(() => router.replace('/')); } }])} />,
+              <SettingRow key="delete-account" icon={<RotateCcw size={18} color="#DC2626" />} label="Eliminar cuenta" description="Borra los datos asociados a tu cuenta" onPress={() => { setDeleteError(''); setDeletePassword(''); setDeleteOpen(true); }} />,
             ]}
           </SettingsGroup>
 
@@ -197,6 +209,19 @@ export default function SettingsScreen() {
               ]}
             </SettingsGroup>
           </View>
+        </>
+      )}
+
+      {section === 'profile' && (
+        <>
+          <SubHeader title="Mis datos de cuenta" subtitle="Edita tus datos y la zona aproximada" onBack={() => setSection('root')} />
+          <SettingsGroup>{[
+            <View key="name" style={{ paddingVertical: 8, gap: 6 }}><Caption>Nombre</Caption><FieldInput value={profileName} onChangeText={setProfileName} autoCapitalize="words" accessibilityLabel="Nombre de cuenta" /></View>,
+            <View key="contact" style={{ paddingVertical: 8, gap: 6 }}><Caption>Correo o teléfono</Caption><FieldInput value={profileContact} onChangeText={setProfileContact} autoCapitalize="none" keyboardType="email-address" accessibilityLabel="Correo o teléfono de cuenta" /></View>,
+            <View key="zone" style={{ paddingVertical: 8, gap: 6 }}><Caption>Colonia o zona aproximada</Caption><FieldInput value={profileZone} onChangeText={setProfileZone} autoCapitalize="words" placeholder="Opcional" accessibilityLabel="Colonia o zona aproximada" /></View>,
+          ]}</SettingsGroup>
+          <PrimaryButton label="Guardar mis datos" onPress={() => { void auth.updateProfile({ name: profileName, contact: profileContact, zone: profileZone }).then(() => { showToast({ message: 'Datos de cuenta actualizados.', variant: 'success' }); setSection('root'); }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'No se pudieron guardar tus datos.')); }} />
+          {!!error && <Text style={{ color: '#DC2626' }}>{error}</Text>}
         </>
       )}
 
@@ -386,6 +411,14 @@ export default function SettingsScreen() {
           resetDemo();
         }}
       />
+      <BottomSheet open={deleteOpen} onClose={() => setDeleteOpen(false)} title="Eliminar cuenta" subtitle="Esta acción no se puede deshacer.">
+        <View style={{ gap: 14, paddingBottom: 12 }}>
+          <Caption style={{ lineHeight: 20 }}>Se borrarán tu cuenta, el tanque, el historial y los pedidos, y se desvincularán los sensores asociados.</Caption>
+          <FieldInput value={deletePassword} onChangeText={setDeletePassword} secureTextEntry autoComplete="current-password" textContentType="password" placeholder="Confirma tu contraseña" accessibilityLabel="Contraseña para eliminar cuenta" />
+          {!!deleteError && <Text style={{ color: '#DC2626' }}>{deleteError}</Text>}
+          <PrimaryButton label={deleting ? 'Eliminando…' : 'Eliminar cuenta'} destructive disabled={deleting || !deletePassword} onPress={() => { setDeleting(true); setDeleteError(''); void auth.deleteAccount(deletePassword).then(() => { setDeleteOpen(false); router.replace('/'); }).catch((e: unknown) => setDeleteError(e instanceof Error ? e.message : 'No se pudo eliminar la cuenta.')).finally(() => setDeleting(false)); }} />
+        </View>
+      </BottomSheet>
     </Screen>
   );
 }

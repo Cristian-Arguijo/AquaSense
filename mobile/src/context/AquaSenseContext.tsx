@@ -25,6 +25,7 @@ import type {
   ToastMessage,
 } from '../types/aquasense';
 import type { TankSetup } from '../types/sensor';
+import { useAuth } from '@/context/AuthContext';
 
 interface AquaSenseContextValue {
   state: AquaSensePersistedState;
@@ -72,6 +73,8 @@ function mapActive(
 }
 
 export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, isAuthenticated } = useAuth();
+  const userId = isAuthenticated ? user?.id ?? null : null;
   const [state, setState] = useState<AquaSensePersistedState>(() => buildSeededInitialState());
   const [hydrated, setHydrated] = useState(false);
   const [isSimulatorOpen, setSimulatorOpen] = useState(false);
@@ -80,10 +83,12 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const systemScheme = useColorScheme();
   const toastTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
-  // Hidratar desde AsyncStorage una sola vez
+  const [loadedOwner, setLoadedOwner] = useState<string | null | undefined>(undefined);
+  // El estado de tanques, lecturas y alertas se separa por cuenta.
   useEffect(() => {
     let cancelled = false;
-    storageService.loadState().then((saved) => {
+    if (!userId) { Promise.resolve().then(() => { if (!cancelled) { setState(buildSeededInitialState()); setLoadedOwner(null); setHydrated(true); } }); return () => { cancelled = true; }; }
+    storageService.loadState(userId).then((saved) => {
       if (cancelled) return;
       if (saved) {
         setState({
@@ -94,45 +99,52 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             background: saved.appearance?.background ?? 'aqua',
           },
         });
+      } else {
+        setState(buildSeededInitialState());
       }
+      setLoadedOwner(userId);
       setHydrated(true);
-    });
+    }).catch(() => { if (!cancelled) { setState(buildSeededInitialState()); setLoadedOwner(userId); setHydrated(true); } });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     if (!hydrated) return;
-    storageService.saveState(state);
-  }, [state, hydrated]);
+    if (userId && loadedOwner === userId) storageService.saveState(state, userId);
+  }, [state, hydrated, userId, loadedOwner]);
+
+  const ownerMatches = loadedOwner === userId;
+  const scopedState = useMemo(() => ownerMatches ? state : buildSeededInitialState(), [ownerMatches, state]);
+  const isHydrated = hydrated && ownerMatches;
 
   const isDarkActive =
-    state.appearance.mode === 'oscuro' ||
-    (state.appearance.mode === 'sistema' && systemScheme === 'dark');
+    scopedState.appearance.mode === 'oscuro' ||
+    (scopedState.appearance.mode === 'sistema' && systemScheme === 'dark');
 
   const palette = useMemo(
     () =>
       buildPalette(
         isDarkActive,
-        state.appearance.accent,
-        state.appearance.background ?? 'aqua'
+        scopedState.appearance.accent,
+        scopedState.appearance.background ?? 'aqua'
       ),
-    [isDarkActive, state.appearance.accent, state.appearance.background]
+    [isDarkActive, scopedState.appearance.accent, scopedState.appearance.background]
   );
 
-  const activeTank = useMemo(() => getActiveTank(state), [state]);
+  const activeTank = useMemo(() => getActiveTank(scopedState), [scopedState]);
 
   // Bucle de simulación automática
   useEffect(() => {
-    if (!state.autoSimulationEnabled || activeTank.tankState.sensorStatus === 'sin_conexion') {
+    if (!isHydrated || !userId || !scopedState.autoSimulationEnabled || activeTank.tankState.sensorStatus === 'sin_conexion') {
       return;
     }
     const timer = setInterval(() => {
       setState((prev) => simulationService.runSimulationTick(prev));
     }, 2200);
     return () => clearInterval(timer);
-  }, [state.autoSimulationEnabled, activeTank.tankState.sensorStatus]);
+  }, [isHydrated, userId, scopedState.autoSimulationEnabled, activeTank.tankState.sensorStatus]);
 
   const dismissToast = useCallback((id: string) => {
     clearTimeout(toastTimers.current[id]);
@@ -197,10 +209,10 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   const resetDemo = useCallback(() => {
-    storageService.clearState();
+    storageService.clearState(userId);
     setState(buildSeededInitialState());
     showToast({ message: 'Datos de demostración restablecidos (35 % · 700 L).', variant: 'success' });
-  }, [showToast]);
+  }, [showToast, userId]);
 
   const markAlertRead = useCallback((alertId: string) => {
     setState((prev) =>
@@ -283,9 +295,9 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const value = useMemo<AquaSenseContextValue>(
     () => ({
-      state,
+      state: scopedState,
       activeTank,
-      hydrated,
+      hydrated: isHydrated,
       palette,
       isDarkActive,
       isSimulatorOpen,
@@ -315,7 +327,7 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       configureLinkedTank,
     }),
     [
-      state, activeTank, hydrated, palette, isDarkActive, isSimulatorOpen, isAppearanceOpen,
+      scopedState, activeTank, isHydrated, palette, isDarkActive, isSimulatorOpen, isAppearanceOpen,
       unreadAlertsCount, toasts, showToast, dismissToast, selectTank, setDirectLevelPct,
       simulateWaterArrival, stopWaterSupply, simulateConsumption, simulateLowLevel,
       simulateFullTank, toggleSensorConnection, toggleAutoSimulation, resetDemo,

@@ -7,10 +7,12 @@ import { useAquaSense } from '@/context/AquaSenseContext';
 import { useSensor } from '@/context/SensorContext';
 import { OnboardingProgress } from '@/components/onboarding/OnboardingProgress';
 import { SENSOR_PURCHASE_URL } from '@/utils/config';
+import { useAuth } from '@/context/AuthContext';
 
 export default function BuySensor() {
   const { palette: p } = useAquaSense();
   const { setStep } = useSensor();
+  const { signOut } = useAuth();
   const navigation = useRouter();
 
   const goBack = () => {
@@ -79,6 +81,9 @@ export default function BuySensor() {
         </Pressable>
         <Pressable accessibilityRole="button" onPress={continueToTankSetup} style={{ minHeight: 44, marginTop: 2, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ color: p.accent, fontSize: 13, fontWeight: '700' }}>Continuar sin sensor</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => { void signOut().then(() => router.replace('/')); }} style={{ minHeight: 42, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: p.textMuted, fontSize: 13, fontWeight: '700' }}>Cerrar sesión</Text>
         </Pressable>
 
         <View style={{ height: 56, marginTop: 'auto', alignItems: 'center', justifyContent: 'flex-end' }}>

@@ -2,11 +2,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { AquaSensePersistedState } from '../types/aquasense';
 
 const STORAGE_KEY = 'copanbyte_aquasense_mvp_v2';
+const keyFor = (userId?: string | null) => userId ? `${STORAGE_KEY}_${userId}` : STORAGE_KEY;
 
 export const storageService = {
-  async loadState(): Promise<AquaSensePersistedState | null> {
+  async loadState(userId?: string | null): Promise<AquaSensePersistedState | null> {
     try {
-      const raw = await AsyncStorage.getItem(STORAGE_KEY);
+      const raw = await AsyncStorage.getItem(keyFor(userId));
       if (!raw) return null;
       const parsed = JSON.parse(raw) as AquaSensePersistedState;
       if (
@@ -24,17 +25,17 @@ export const storageService = {
     }
   },
 
-  async saveState(state: AquaSensePersistedState): Promise<void> {
+  async saveState(state: AquaSensePersistedState, userId?: string | null): Promise<void> {
     try {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      await AsyncStorage.setItem(keyFor(userId), JSON.stringify(state));
     } catch {
       // Ignorar errores de almacenamiento
     }
   },
 
-  async clearState(): Promise<void> {
+  async clearState(userId?: string | null): Promise<void> {
     try {
-      await AsyncStorage.removeItem(STORAGE_KEY);
+      await AsyncStorage.removeItem(keyFor(userId));
     } catch {
       // Ignorar errores de almacenamiento
     }
