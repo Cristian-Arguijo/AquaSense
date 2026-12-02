@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import type { Session, SignUpData, User } from '@/types/auth';
 import { AuthError } from '@/types/auth';
 import { isStrongPassword, normalizeContact, isValidContact } from '@/utils/validation';
+import { DEMO_EMAIL_EXISTING_USER, DEMO_EMAIL_NEW_USER, DEMO_PASSWORD } from './demoProfiles';
 
 const SESSION_KEY = 'aquasense_auth_session_v1';
 const USERS_KEY = 'aquasense_mock_users_v1';
@@ -19,8 +20,15 @@ function hash(value: string): string { let h = 2166136261; for (let i = 0; i < v
 async function readAccounts(): Promise<Account[]> {
   const raw = await storageGet(USERS_KEY);
   const accounts: Account[] = raw ? JSON.parse(raw) as Account[] : [];
-  if (!raw && !accounts.some((user) => user.contact === 'existente@aquasense.test')) {
-    accounts.push({ id: 'demo-existing', name: 'Usuario AquaSense', contact: 'existente@aquasense.test', zone: '', passwordHash: hash('AquaSense123') });
+  // Cuentas de demostración (siempre disponibles, sin tocar las que ya existan)
+  const seeds: Account[] = [
+    { id: 'demo-existing', name: 'Usuario AquaSense', contact: 'existente@aquasense.test', zone: '', provider: 'email', passwordHash: hash('AquaSense123') },
+    { id: DEMO_EMAIL_EXISTING_USER.userId, name: DEMO_EMAIL_EXISTING_USER.name, contact: DEMO_EMAIL_EXISTING_USER.email, zone: '', provider: 'email', passwordHash: hash(DEMO_PASSWORD) },
+    { id: DEMO_EMAIL_NEW_USER.userId, name: DEMO_EMAIL_NEW_USER.name, contact: DEMO_EMAIL_NEW_USER.email, zone: '', provider: 'email', passwordHash: hash(DEMO_PASSWORD) },
+  ];
+  const missing = seeds.filter((seed) => !accounts.some((user) => user.contact === seed.contact));
+  if (missing.length > 0) {
+    accounts.push(...missing);
     await storageSet(USERS_KEY, JSON.stringify(accounts));
   }
   return accounts;
@@ -31,6 +39,7 @@ function publicUser({ passwordHash: _secret, ...user }: Account): User { return 
 export interface AuthService {
   signUp(data: SignUpData): Promise<Session>;
   signIn(contact: string, password: string): Promise<Session>;
+  signInWithProfile(profile: { id: string; name: string; contact: string; provider: 'google' | 'guest' }): Promise<Session>;
   signOut(): Promise<void>;
   restoreSession(): Promise<Session | null>;
   requestPasswordReset(contact: string): Promise<void>;
@@ -47,7 +56,7 @@ export const authService: AuthService = {
     const contact = normalizeContact(data.contact);
     const accounts = await readAccounts();
     if (accounts.some((user) => user.contact === contact)) throw new AuthError('ACCOUNT_EXISTS', 'Ese correo o teléfono ya tiene una cuenta.');
-    const account: Account = { id: `user-${Date.now()}`, name: data.name.trim(), contact, zone: data.zone.trim(), passwordHash: hash(data.password) };
+    const account: Account = { id: `user-${Date.now()}`, name: data.name.trim(), contact, zone: data.zone.trim(), provider: 'email', passwordHash: hash(data.password) };
     await saveAccounts([...accounts, account]);
     const session = { token: `mock-session-${Date.now()}-${Math.random().toString(36).slice(2)}`, user: publicUser(account) };
     await storageSet(SESSION_KEY, JSON.stringify(session));
@@ -66,6 +75,20 @@ export const authService: AuthService = {
       throw new AuthError('INVALID_CREDENTIALS', 'Los datos no coinciden.');
     }
     failures = 0; blockedUntil = 0;
+    const session = { token: `mock-session-${Date.now()}-${Math.random().toString(36).slice(2)}`, user: publicUser(account) };
+    await storageSet(SESSION_KEY, JSON.stringify(session));
+    return session;
+  },
+  // Google simulado e invitado: no piden contraseña (el prototipo no usa OAuth real).
+  async signInWithProfile(profile) {
+    await wait(300);
+    const accounts = await readAccounts();
+    const contact = profile.provider === 'guest' ? 'invitado@local' : normalizeContact(profile.contact);
+    let account = accounts.find((user) => user.id === profile.id || (profile.provider !== 'guest' && user.contact === contact));
+    if (!account) {
+      account = { id: profile.id, name: profile.name, contact, zone: '', provider: profile.provider, passwordHash: '' };
+      await saveAccounts([...accounts, account]);
+    }
     const session = { token: `mock-session-${Date.now()}-${Math.random().toString(36).slice(2)}`, user: publicUser(account) };
     await storageSet(SESSION_KEY, JSON.stringify(session));
     return session;

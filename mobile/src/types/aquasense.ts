@@ -38,6 +38,11 @@ export interface TankConfig {
   lowThresholdPct: number;
   dailyConsumptionLiters: number;
   sensorId: string;
+  /** datos de la configuración inicial (opcionales) */
+  sourceType?: 'red_municipal' | 'bomba_automatica' | 'turno_programado';
+  turnSchedule?: string;
+  measurementMode?: 'sensor' | 'manual';
+  sensorPurchaseRequested?: boolean;
 }
 
 export interface AlertPreferences {
@@ -115,6 +120,8 @@ export interface AquaSensePersistedState {
   alertPreferences: AlertPreferences;
   appearance: AppearanceConfig;
   autoSimulationEnabled: boolean;
+  /** true mientras los tanques son los de demostración sembrados (se reemplazan al configurar el primero) */
+  demoSeed?: boolean;
 }
 
 export interface ToastMessage {

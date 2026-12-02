@@ -9,7 +9,9 @@ import React, {
 } from 'react';
 import { useColorScheme } from 'react-native';
 import {
+  buildConfiguredTankUnit,
   buildSeededInitialState,
+  type ConfiguredTankInput,
   calculateLiters,
   getActiveTank,
   simulationService,
@@ -57,6 +59,7 @@ interface AquaSenseContextValue {
   updateTankConfig: (partial: Partial<TankConfig>) => void;
   updateAlertPreferences: (partial: Partial<AlertPreferences>) => void;
   updateAppearance: (partial: Partial<AppearanceConfig>) => void;
+  addConfiguredTank: (input: ConfiguredTankInput) => void;
   configureLinkedTank: (tank: TankSetup, sensorId: string, levelPct: number, addingSensor?: boolean) => void;
 }
 
@@ -260,6 +263,20 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setState((prev) => ({ ...prev, appearance: { ...prev.appearance, ...partial } }));
   }, []);
 
+  const addConfiguredTank = useCallback((input: ConfiguredTankInput) => {
+    setState((prev) => {
+      const unit = buildConfiguredTankUnit(input);
+      return {
+        ...prev,
+        // el primer tanque real reemplaza a los de demostración; los siguientes se suman
+        tanks: prev.demoSeed ? [unit] : [...prev.tanks, unit],
+        activeTankId: unit.tankConfig.id,
+        autoSimulationEnabled: false,
+        demoSeed: false,
+      };
+    });
+  }, []);
+
   const configureLinkedTank = useCallback((tank: TankSetup, sensorId: string, levelPct: number, addingSensor = false) => {
     setState((prev) => {
       const current = getActiveTank(prev);
@@ -325,6 +342,7 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updateAlertPreferences,
       updateAppearance,
       configureLinkedTank,
+      addConfiguredTank,
     }),
     [
       scopedState, activeTank, isHydrated, palette, isDarkActive, isSimulatorOpen, isAppearanceOpen,
@@ -334,6 +352,7 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       markAlertRead, markAlertUnread, markAllAlertsRead, updateTankConfig,
       updateAlertPreferences, updateAppearance,
       configureLinkedTank,
+      addConfiguredTank,
     ]
   );
 

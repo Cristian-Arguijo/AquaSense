@@ -12,7 +12,7 @@ export function OnboardingFrame({ title, subtitle, step, children, back = true }
   const progress = step?.match(/Paso\s+(\d+)\s+de\s+(\d+)/i);
   return <SafeAreaView style={{ flex: 1, backgroundColor: p.canvas }}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: 22, gap: 18 }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44 }}>
-      {back && <Pressable accessibilityRole="button" accessibilityLabel="Regresar" onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(onboarding)/welcome'); }} style={{ padding: 10, marginLeft: -10 }}><ArrowLeft size={21} color={p.accent} /></Pressable>}
+      {back && <Pressable accessibilityRole="button" accessibilityLabel="Regresar" onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(onboarding)/tank-setup'); }} style={{ padding: 10, marginLeft: -10 }}><ArrowLeft size={21} color={p.accent} /></Pressable>}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: back ? 4 : 0 }}>
         <Image source={require('../../../assets/icon.png')} accessibilityLabel="Logo de AquaSense" resizeMode="contain" style={{ width: 25, height: 25 }} />
         <Text style={{ color: p.textPrimary, fontWeight: '800', fontSize: 16 }}>Copanbyte AquaSense</Text>

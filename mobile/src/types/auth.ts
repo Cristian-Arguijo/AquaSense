@@ -3,6 +3,8 @@ export interface User {
   name: string;
   contact: string;
   zone: string;
+  /** cómo se creó la sesión (prototipo): correo, Google simulado o invitado */
+  provider?: 'email' | 'google' | 'guest';
 }
 
 export interface Session {

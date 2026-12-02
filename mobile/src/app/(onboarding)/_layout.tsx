@@ -1,2 +1,10 @@
 import { Stack } from 'expo-router';
-export default function OnboardingLayout() { return <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }} />; }
+import { OnboardingDraftProvider } from '@/context/OnboardingDraftContext';
+
+export default function OnboardingLayout() {
+  return (
+    <OnboardingDraftProvider>
+      <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }} />
+    </OnboardingDraftProvider>
+  );
+}

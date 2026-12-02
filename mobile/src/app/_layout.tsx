@@ -21,10 +21,10 @@ function Shell() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.canvas } }}>
         <Stack.Screen name="index" />
         <Stack.Protected guard={!auth.isAuthenticated}><Stack.Screen name="(auth)" /></Stack.Protected>
-        <Stack.Protected guard={auth.isAuthenticated && (!sensor.sensorVinculado || sensor.addingSensor)}>
+        <Stack.Protected guard={auth.isAuthenticated && (!sensor.onboardingDone || sensor.addingSensor)}>
           <Stack.Screen name="(onboarding)" />
         </Stack.Protected>
-        <Stack.Protected guard={auth.isAuthenticated && sensor.sensorVinculado}><Stack.Screen name="(tabs)" /><Stack.Screen name="tank-details" /><Stack.Screen name="pipas" /></Stack.Protected>
+        <Stack.Protected guard={auth.isAuthenticated && !!sensor.onboardingDone}><Stack.Screen name="(tabs)" /><Stack.Screen name="tank-details" /><Stack.Screen name="pipas" /></Stack.Protected>
       </Stack>
       <SimulatorSheet />
       <AppearanceSheet />

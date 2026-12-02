@@ -304,6 +304,57 @@ function buildSeededTankUnit(
   };
 }
 
+export interface ConfiguredTankInput {
+  name: string;
+  capacityLiters: number;
+  currentPercent: number;
+  lowAlertThreshold: number;
+  sourceType: NonNullable<TankConfig['sourceType']>;
+  turnSchedule: string;
+  measurementMode: 'sensor' | 'manual';
+  sensorId?: string;
+  sensorPurchaseRequested?: boolean;
+}
+
+/** Tanque nuevo creado desde la configuración inicial: sin historial inventado */
+export function buildConfiguredTankUnit(input: ConfiguredTankInput): TankUnitData {
+  const now = new Date();
+  const pct = clampPct(input.currentPercent);
+  const config: TankConfig = {
+    id: `tank_${now.getTime()}_${Math.random().toString(36).slice(2, 6)}`,
+    name: input.name,
+    locationLabel: input.turnSchedule || 'Sin horario definido',
+    type: 'cisterna',
+    capacityLiters: input.capacityLiters,
+    lowThresholdPct: input.lowAlertThreshold,
+    dailyConsumptionLiters: Math.max(20, Math.round(input.capacityLiters * 0.15)),
+    sensorId: input.measurementMode === 'sensor' && input.sensorId ? input.sensorId : 'Modo manual',
+    sourceType: input.sourceType,
+    turnSchedule: input.turnSchedule,
+    measurementMode: input.measurementMode,
+    sensorPurchaseRequested: input.sensorPurchaseRequested,
+  };
+  const liters = calculateLiters(pct, config.capacityLiters);
+  const earlier = new Date(now.getTime() - 60 * 60 * 1000);
+  return {
+    tankConfig: config,
+    tankState: {
+      levelPct: pct,
+      availableLiters: liters,
+      supplyStatus: pct >= 100 ? 'tanque_lleno' : 'sin_entrada',
+      sensorStatus: 'en_linea',
+      lastReadingAt: now.toISOString(),
+    },
+    events: [],
+    readings: [
+      { id: createId('rd'), timestamp: earlier.toISOString(), levelPct: pct, liters },
+      { id: createId('rd'), timestamp: now.toISOString(), levelPct: pct, liters },
+    ],
+    alerts: [],
+    activeConditions: { llegada: false, nivel_bajo: pct <= config.lowThresholdPct, tanque_lleno: pct >= 100, sensor_sin_conexion: false },
+  };
+}
+
 export function buildSeededInitialState(): AquaSensePersistedState {
   const primaryTank = buildSeededTankUnit(DEFAULT_TANK_CONFIG, 35, 0);
   const secondaryTank = buildSeededTankUnit(SECONDARY_TANK_CONFIG, 68, 5);
@@ -315,6 +366,7 @@ export function buildSeededInitialState(): AquaSensePersistedState {
     alertPreferences: { ...DEFAULT_ALERT_PREFERENCES },
     appearance: { ...DEFAULT_APPEARANCE },
     autoSimulationEnabled: false,
+    demoSeed: true,
   };
 }
 

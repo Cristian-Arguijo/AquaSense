@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import {
   ArrowLeft,
@@ -10,6 +10,7 @@ import {
   Gauge,
   Info,
   Layers,
+  LogOut,
   Palette as PaletteIcon,
   Play,
   Radio,
@@ -129,6 +130,8 @@ export default function SettingsScreen() {
   const [field, setField] = useState<Field>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<'logout' | 'unlink' | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
   const [draftName, setDraftName] = useState(tankConfig.name);
   const [draftCapacity, setDraftCapacity] = useState(String(tankConfig.capacityLiters));
   const [draftConsumption, setDraftConsumption] = useState(String(tankConfig.dailyConsumptionLiters));
@@ -193,8 +196,8 @@ export default function SettingsScreen() {
               <SettingRow key="pipas" icon={<Truck size={18} color={p.accent} />} label="Pipas de agua" description="Consulta tus pedidos y su estado" onPress={() => router.push('/pipas/history')} />,
               <SettingRow key="sensor-add" icon={<Cpu size={18} color={p.accent} />} label="Agregar otro sensor" description="Vincula un segundo sensor AquaSense" onPress={() => { sensorContext.beginAddingSensor(); router.push('/(onboarding)/scan-qr?add=1'); }} />,
               <SettingRow key="sensor-wifi" icon={<Radio size={18} color={p.accent} />} label="Cambiar red WiFi" description="Configura la red de tu sensor" onPress={() => { sensorContext.beginAddingSensor(); router.push('/(onboarding)/wifi?add=1'); }} />,
-              <SettingRow key="sensor-unlink" icon={<RotateCcw size={18} color="#DC2626" />} label="Desvincular sensor" description={sensorContext.sensor?.id ?? tankConfig.sensorId} onPress={() => Alert.alert('¿Desvincular sensor?', 'Se cerrará el Dashboard hasta que vuelvas a vincular un sensor.', [{ text: 'Cancelar', style: 'cancel' }, { text: 'Desvincular', style: 'destructive', onPress: () => { sensorContext.unlinkSensor(); router.replace('/(onboarding)/has-sensor'); } }])} />,
-              <SettingRow key="signout" icon={<RotateCcw size={18} color={p.accent} />} label="Cerrar sesión" description="Sal de tu cuenta en este dispositivo" onPress={() => Alert.alert('¿Cerrar sesión?', 'Podrás volver a entrar con tu correo o teléfono.', [{ text: 'Cancelar', style: 'cancel' }, { text: 'Cerrar sesión', onPress: () => { void auth.signOut().then(() => router.replace('/')); } }])} />,
+              <SettingRow key="sensor-unlink" icon={<RotateCcw size={18} color="#DC2626" />} label="Desvincular sensor" description={sensorContext.sensor?.id ?? tankConfig.sensorId} onPress={() => setConfirmAction('unlink')} />,
+              <SettingRow key="signout" icon={<LogOut size={18} color={p.accent} />} label="Cerrar sesión" description="Sal de tu cuenta en este dispositivo" onPress={() => setConfirmAction('logout')} />,
               <SettingRow key="delete-account" icon={<RotateCcw size={18} color="#DC2626" />} label="Eliminar cuenta" description="Borra los datos asociados a tu cuenta" onPress={() => { setDeleteError(''); setDeletePassword(''); setDeleteOpen(true); }} />,
             ]}
           </SettingsGroup>
@@ -399,6 +402,35 @@ export default function SettingsScreen() {
         </Text>
       </ModalDialog>
 
+      <ConfirmationDialog
+        open={confirmAction === 'logout'}
+        title="¿Cerrar sesión?"
+        description={auth.isGuest ? 'Tus tanques se guardan en este dispositivo: al volver a entrar como invitado los verás de nuevo.' : 'Tus tanques quedan guardados. Podrás volver a entrar con tu correo.'}
+        confirmLabel={signingOut ? 'Cerrando...' : 'Cerrar sesión'}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={() => {
+          if (signingOut) return;
+          setSigningOut(true);
+          void auth.signOut().finally(() => {
+            setSigningOut(false);
+            setConfirmAction(null);
+            router.replace('/');
+          });
+        }}
+      />
+      <ConfirmationDialog
+        open={confirmAction === 'unlink'}
+        title="¿Desvincular sensor?"
+        description="Se cerrará el Dashboard hasta que vuelvas a configurar tu tanque y vincular un sensor."
+        confirmLabel="Desvincular"
+        destructive
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={() => {
+          setConfirmAction(null);
+          sensorContext.unlinkSensor();
+          router.replace('/');
+        }}
+      />
       <ConfirmationDialog
         open={confirmReset}
         title="¿Reiniciar datos de demostración?"

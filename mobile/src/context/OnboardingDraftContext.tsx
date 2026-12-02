@@ -1,0 +1,46 @@
+import React, { createContext, useContext, useMemo, useState } from 'react';
+
+export type TankSourceType = 'red_municipal' | 'bomba_automatica' | 'turno_programado';
+
+export interface TankDraft {
+  name: string;
+  capacityLiters: number;
+  currentPercent: number;
+  lowAlertThreshold: number;
+  sourceType: TankSourceType;
+  turnSchedule: string;
+}
+
+export interface MeasurementSelection {
+  measurementMode: 'sensor' | 'manual';
+  hasSensor: boolean;
+  sensorId?: string;
+  sensorPurchaseRequested?: boolean;
+}
+
+interface Value {
+  tankDraft: TankDraft | null;
+  measurement: MeasurementSelection | null;
+  setTankDraft: (d: TankDraft | null) => void;
+  setMeasurement: (m: MeasurementSelection | null) => void;
+  clear: () => void;
+}
+
+const Ctx = createContext<Value | null>(null);
+
+/** Estado en memoria de los pasos 1 → 3 de la configuración inicial */
+export function OnboardingDraftProvider({ children }: React.PropsWithChildren) {
+  const [tankDraft, setTankDraft] = useState<TankDraft | null>(null);
+  const [measurement, setMeasurement] = useState<MeasurementSelection | null>(null);
+  const value = useMemo(
+    () => ({ tankDraft, measurement, setTankDraft, setMeasurement, clear: () => { setTankDraft(null); setMeasurement(null); } }),
+    [tankDraft, measurement]
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useOnboardingDraft(): Value {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useOnboardingDraft requiere OnboardingDraftProvider');
+  return v;
+}

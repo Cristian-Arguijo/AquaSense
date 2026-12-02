@@ -20,5 +20,7 @@ export interface SensorPersistedState {
   tank: TankSetup | null;
   currentStep: string;
   sawWelcome: boolean;
+  /** el usuario terminó (o pospuso) la configuración inicial y puede ver el Dashboard */
+  onboardingDone?: boolean;
   linkedSensors: SensorInfo[];
 }
