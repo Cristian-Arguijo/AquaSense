@@ -61,6 +61,7 @@ interface AquaSenseContextValue {
   updateAppearance: (partial: Partial<AppearanceConfig>) => void;
   addConfiguredTank: (input: ConfiguredTankInput) => void;
   configureLinkedTank: (tank: TankSetup, sensorId: string, levelPct: number, addingSensor?: boolean) => void;
+  applyBackendLevel: (reading: { percent: number; liters: number; lastReadingAt: string | null; sensorOnline: boolean; serviceState: 'tanque_lleno' | 'agua_llegando' | 'sin_agua' }) => void;
 }
 
 const AquaSenseContext = createContext<AquaSenseContextValue | null>(null);
@@ -305,6 +306,33 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   }, []);
 
+  const applyBackendLevel = useCallback((reading: { percent: number; liters: number; lastReadingAt: string | null; sensorOnline: boolean; serviceState: 'tanque_lleno' | 'agua_llegando' | 'sin_agua' }) => {
+    setState((prev) => mapActive(prev, (unit) => {
+      const timestamp = reading.lastReadingAt ?? unit.tankState.lastReadingAt;
+      const point = {
+        id: `api_${reading.lastReadingAt ?? 'empty'}`,
+        timestamp,
+        levelPct: reading.percent,
+        liters: reading.liters,
+      };
+      const readings = reading.lastReadingAt
+        ? [...unit.readings.filter((item) => item.timestamp !== reading.lastReadingAt), point].slice(-240)
+        : unit.readings;
+      return {
+        ...unit,
+        tankState: {
+          ...unit.tankState,
+          levelPct: reading.percent,
+          availableLiters: reading.liters,
+          sensorStatus: reading.sensorOnline ? 'en_linea' : 'sin_conexion',
+          supplyStatus: reading.serviceState === 'tanque_lleno' ? 'tanque_lleno' : reading.serviceState === 'agua_llegando' ? 'agua_llegando' : 'sin_entrada',
+          lastReadingAt: timestamp,
+        },
+        readings,
+      };
+    }));
+  }, []);
+
   const unreadAlertsCount = useMemo(
     () => activeTank.alerts.filter((a) => !a.read).length,
     [activeTank.alerts]
@@ -342,6 +370,7 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updateAlertPreferences,
       updateAppearance,
       configureLinkedTank,
+      applyBackendLevel,
       addConfiguredTank,
     }),
     [
@@ -352,6 +381,7 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       markAlertRead, markAlertUnread, markAllAlertsRead, updateTankConfig,
       updateAlertPreferences, updateAppearance,
       configureLinkedTank,
+      applyBackendLevel,
       addConfiguredTank,
     ]
   );

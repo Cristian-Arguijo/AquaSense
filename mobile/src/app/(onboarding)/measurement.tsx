@@ -16,7 +16,7 @@ export default function MeasurementSetupScreen() {
   const { tankDraft, measurement, setMeasurement } = useOnboardingDraft();
   const [mode, setMode] = useState<'sensor' | 'manual'>(measurement?.measurementMode ?? 'sensor');
   const [modalOpen, setModalOpen] = useState(false);
-  const [sensorId, setSensorId] = useState(measurement?.sensorId ?? '');
+  const [sensorId, setSensorId] = useState(measurement?.sensorId ?? 'AQS-000123');
   const [sensorError, setSensorError] = useState('');
   const [phase, setPhase] = useState<Phase>('idle');
   const [resolvedCode, setResolvedCode] = useState('');
@@ -45,7 +45,7 @@ export default function MeasurementSetupScreen() {
   const linkSensor = () => {
     const cleaned = sensorId.trim();
     if (cleaned.length > 0 && cleaned.length < 4) return setSensorError('El código del sensor debe tener al menos 4 caracteres.');
-    const code = (cleaned || 'AQ-2026-041').toUpperCase();
+    const code = (cleaned || 'AQS-000123').toUpperCase();
     setSensorError('');
     setResolvedCode(code);
     setPhase('connecting');
@@ -160,7 +160,7 @@ export default function MeasurementSetupScreen() {
                 <Cpu size={20} color={F.icon} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 12, fontWeight: '700', color: F.ink }}>Código del sensor (opcional en demo)</Text>
-                  <TextInput accessibilityLabel="Código del sensor" value={sensorId} onChangeText={(t) => { setSensorId(t); setSensorError(''); }} placeholder="Ej. AQ-2026-041" placeholderTextColor={F.placeholder} autoCapitalize="characters" style={{ fontSize: 14, color: F.ink, paddingVertical: 2 }} />
+                  <TextInput accessibilityLabel="Código del sensor" value={sensorId} onChangeText={(t) => { setSensorId(t); setSensorError(''); }} placeholder="AQS-000123" placeholderTextColor={F.placeholder} autoCapitalize="characters" style={{ fontSize: 14, color: F.ink, paddingVertical: 2 }} />
                 </View>
               </View>
               {sensorError ? (
