@@ -1,14 +1,16 @@
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import Svg, { Circle, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Ellipse, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { useAquaSense } from '@/context/AquaSenseContext';
 import { useSensor } from '@/context/SensorContext';
+import { OnboardingProgress } from '@/components/onboarding/OnboardingProgress';
 
 function TankIllustration() {
   return (
     <Svg width="250" height="250" viewBox="0 0 250 250" accessibilityLabel="Tanque de agua al 75 por ciento">
-      <Circle cx="125" cy="220" r="77" fill="#DDF3FC" />
+      <Ellipse cx="125" cy="214" rx="84" ry="10" fill="#DDF3FC" opacity="0.9" />
+      <Ellipse cx="125" cy="213" rx="66" ry="5" fill="#C7EAF8" opacity="0.55" />
       <Rect x="105" y="18" width="40" height="22" rx="7" fill="#B8E6F8" stroke="#82CDEE" strokeWidth="2" />
       <Rect x="58" y="36" width="134" height="170" rx="34" fill="#EAF8FE" stroke="#85CDEE" strokeWidth="3" />
       <Path d="M61 102 Q91 87 124 102 T189 102 L189 172 Q189 201 160 201 L90 201 Q61 201 61 172Z" fill="#38B7E6" />
@@ -54,11 +56,7 @@ export default function Welcome() {
             Conoce el nivel de tus tanques, organiza tus turnos de agua y recibe alertas oportunas.
           </Text>
 
-          <View accessibilityLabel="Página 1 de 3" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 24, marginBottom: 28 }}>
-            <View style={{ width: 22, height: 8, borderRadius: 4, backgroundColor: p.accent }} />
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.border }} />
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.border }} />
-          </View>
+          <View style={{ marginTop: 24, marginBottom: 28 }}><OnboardingProgress currentStep={1} /></View>
 
           <Pressable accessibilityRole="button" onPress={continueOnboarding} style={{ width: '100%', minHeight: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: p.accent }}>
             <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 16 }}>Comenzar</Text>

@@ -81,7 +81,7 @@ export default function TankDetailsScreen() {
   return (
     <Screen header={false}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 12 }}>
+        <Pressable accessibilityRole="button" onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 12 }}>
           <ArrowLeft size={18} color={p.accent} />
           <Text style={{ fontSize: 14, fontWeight: '600', color: p.accent }}>Inicio</Text>
         </Pressable>
