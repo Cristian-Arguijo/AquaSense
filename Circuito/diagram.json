@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "author": "Jose Reyes",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0 },
+    { "type": "wokwi-hc-sr04", "id": "ultrasonic1", "top": -180, "left": -20, "attrs": {} },
+    { "type": "wokwi-led", "id": "led1", "top": 20, "left": 180, "attrs": { "color": "red", "label": "LOW" } },
+    { "type": "wokwi-led", "id": "led2", "top": 70, "left": 180, "attrs": { "color": "yellow", "label": "MID" } },
+    { "type": "wokwi-led", "id": "led3", "top": 120, "left": 180, "attrs": { "color": "green", "label": "HIGH" } },
+    { "type": "wokwi-led", "id": "motor1", "top": 170, "left": 180, "attrs": { "color": "blue", "label": "MOTOR" } },
+    { "type": "wokwi-resistor", "id": "r1", "top": 45, "left": 130, "attrs": { "value": "220" } },
+    { "type": "wokwi-resistor", "id": "r2", "top": 95, "left": 130, "attrs": { "value": "220" } },
+    { "type": "wokwi-resistor", "id": "r3", "top": 145, "left": 130, "attrs": { "value": "220" } },
+    { "type": "wokwi-resistor", "id": "r4", "top": 195, "left": 130, "attrs": { "value": "220" } }
+  ],
+  "connections": [
+    [ "esp:5V", "ultrasonic1:VCC", "red", [ "h-20", "v-180" ] ],
+    [ "esp:GND.1", "ultrasonic1:GND", "black", [ "h-30", "v-160" ] ],
+    [ "esp:26", "ultrasonic1:TRIG", "green", [ "h-40", "v-100" ] ],
+    [ "esp:25", "ultrasonic1:ECHO", "orange", [ "h-50", "v-80" ] ],
+    [ "esp:18", "r1:1", "red", [ "h20" ] ],
+    [ "r1:2", "led1:A", "red", [ "h10" ] ],
+    [ "led1:C", "esp:GND.2", "black", [ "v10", "h-80" ] ],
+    [ "esp:19", "r2:1", "gold", [ "h20" ] ],
+    [ "r2:2", "led2:A", "gold", [ "h10" ] ],
+    [ "led2:C", "esp:GND.2", "black", [ "v10", "h-80" ] ],
+    [ "esp:21", "r3:1", "green", [ "h20" ] ],
+    [ "r3:2", "led3:A", "green", [ "h10" ] ],
+    [ "led3:C", "esp:GND.2", "black", [ "v10", "h-80" ] ],
+    [ "esp:27", "r4:1", "blue", [ "h-15", "v130", "h140" ] ],
+    [ "r4:2", "motor1:A", "blue", [ "h10" ] ],
+    [ "motor1:C", "esp:GND.2", "black", [ "v10", "h-80" ] ]
+  ]
+}
