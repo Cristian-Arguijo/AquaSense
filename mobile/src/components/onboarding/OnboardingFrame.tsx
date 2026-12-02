@@ -1,7 +1,7 @@
 import React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Droplets } from 'lucide-react-native';
+import { ArrowLeft } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useAquaSense } from '@/context/AquaSenseContext';
 import { Card, PrimaryButton, SecondaryButton } from '@/components/ui/Base';
@@ -11,7 +11,10 @@ export function OnboardingFrame({ title, subtitle, step, children, back = true }
   return <SafeAreaView style={{ flex: 1, backgroundColor: p.canvas }}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, padding: 22, gap: 18 }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44 }}>
       {back && <Pressable accessibilityRole="button" accessibilityLabel="Regresar" onPress={() => router.back()} style={{ padding: 10, marginLeft: -10 }}><ArrowLeft size={21} color={p.accent} /></Pressable>}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: back ? 4 : 0 }}><Droplets color={p.accent} size={20} /><Text style={{ color: p.textPrimary, fontWeight: '800', fontSize: 16 }}>Copanbyte AquaSense</Text></View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: back ? 4 : 0 }}>
+        <Image source={require('../../../assets/icon.png')} accessibilityLabel="Logo de AquaSense" resizeMode="contain" style={{ width: 25, height: 25 }} />
+        <Text style={{ color: p.textPrimary, fontWeight: '800', fontSize: 16 }}>Copanbyte AquaSense</Text>
+      </View>
       {!!step && <Text style={{ marginLeft: 'auto', fontSize: 12, color: p.textMuted }}>{step}</Text>}
     </View>
     <View style={{ gap: 8 }}><Text style={{ fontSize: 27, fontWeight: '800', letterSpacing: -0.5, color: p.textPrimary }}>{title}</Text>{!!subtitle && <Text style={{ fontSize: 15, lineHeight: 22, color: p.textSecondary }}>{subtitle}</Text>}</View>
