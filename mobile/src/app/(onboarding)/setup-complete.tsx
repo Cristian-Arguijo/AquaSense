@@ -8,6 +8,8 @@ import { useAquaSense } from '@/context/AquaSenseContext';
 import { useAuth } from '@/context/AuthContext';
 import { useOnboardingDraft } from '@/context/OnboardingDraftContext';
 import { useSensor } from '@/context/SensorContext';
+import { linkDevice } from '@/services/api/apiClient';
+import { hydrateRuntimeApiBaseUrl, isBackendEnabled } from '@/utils/config';
 
 const COPANBYTE_WHATSAPP_NUMBER = '50400000000';
 const SOURCE_LABELS = {
@@ -49,9 +51,25 @@ export default function SetupCompleteScreen() {
     `Hola equipo Copanbyte AquaSense, soy ${user?.name ?? 'un usuario'}. Terminé la configuración de "${tankDraft.name}" (${tankDraft.capacityLiters} L) y me interesa adquirir un sensor.`
   )}`;
 
-  const finish = () => {
+  const finish = async () => {
     if (saving) return;
     setSaving(true);
+    await hydrateRuntimeApiBaseUrl();
+    if (isAutomatic && isBackendEnabled()) {
+      const result = await linkDevice({
+        deviceId: measurement.sensorId?.trim() || 'AQS-000123',
+        tankId: 'tank-1',
+        name: tankDraft.name,
+        capacityLiters: tankDraft.capacityLiters,
+        usableHeightCm: 120,
+        lowThresholdPercent: tankDraft.lowAlertThreshold,
+      });
+      if (!result.ok) {
+        aqua.showToast({ message: `No se pudo vincular el dispositivo: ${result.error.message}`, variant: 'error' });
+        setSaving(false);
+        return;
+      }
+    }
     // 1) guarda el tanque en el estado del Dashboard (queda seleccionado)
     aqua.addConfiguredTank({
       name: tankDraft.name,

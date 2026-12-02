@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AquaSenseProvider, useAquaSense } from '@/context/AquaSenseContext';
@@ -9,8 +10,10 @@ import { SensorProvider, useSensor } from '@/context/SensorContext';
 import { ActivityIndicator, View } from 'react-native';
 import { PipasProvider } from '@/context/PipasContext';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { hydrateRuntimeApiBaseUrl } from '@/utils/config';
 
 function Shell() {
+  useEffect(() => { void hydrateRuntimeApiBaseUrl(); }, []);
   const { palette, hydrated: aquaHydrated } = useAquaSense();
   const auth = useAuth();
   const sensor = useSensor();

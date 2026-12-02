@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Text, TextInput, View } from 'react-native';
 import { CheckCircle2, Droplets, Minus, Plus, RotateCcw, Square, Wifi, WifiOff } from 'lucide-react-native';
 import { useAquaSense } from '../../context/AquaSenseContext';
 import { formatLiters } from '../../utils/formatters';
@@ -15,6 +15,7 @@ import {
   usePalette,
 } from '../ui/Base';
 import { BottomSheet, ConfirmationDialog } from '../ui/Overlays';
+import { getApiBaseUrl, hydrateRuntimeApiBaseUrl, setRuntimeApiBaseUrl } from '../../utils/config';
 
 export const SimulatorSheet: React.FC = () => {
   const p = usePalette();
@@ -34,6 +35,14 @@ export const SimulatorSheet: React.FC = () => {
     showToast,
   } = useAquaSense();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [apiUrl, setApiUrl] = useState(getApiBaseUrl());
+  const [savingApiUrl, setSavingApiUrl] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    void hydrateRuntimeApiBaseUrl().then(() => { if (mounted) setApiUrl(getApiBaseUrl()); });
+    return () => { mounted = false; };
+  }, []);
   const { tankState, tankConfig } = activeTank;
   const isOffline = tankState.sensorStatus === 'sin_conexion';
   const isArriving = tankState.supplyStatus === 'agua_llegando';
@@ -67,6 +76,34 @@ export const SimulatorSheet: React.FC = () => {
             <Text style={{ fontSize: 12, fontWeight: '600', color: badge.fg, backgroundColor: badge.bg, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, overflow: 'hidden' }}>
               {badge.label}
             </Text>
+          </View>
+
+          <View style={{ gap: 10 }}>
+            <SectionTitle upper>Conexión del backend</SectionTitle>
+            <TextInput
+              accessibilityLabel="URL del backend"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              value={apiUrl}
+              onChangeText={setApiUrl}
+              placeholder="https://xxxx.trycloudflare.com"
+              placeholderTextColor={p.textMuted}
+              style={{ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: p.border, backgroundColor: p.surfaceMuted, paddingHorizontal: 14, color: p.textPrimary }}
+            />
+            <SecondaryButton
+              label={savingApiUrl ? 'Guardando…' : 'Guardar URL'}
+              disabled={savingApiUrl}
+              onPress={() => {
+                setSavingApiUrl(true);
+                void setRuntimeApiBaseUrl(apiUrl).then(() => {
+                  showToast({ message: apiUrl.trim() ? 'URL del backend guardada.' : 'URL del backend eliminada; se usará la configurada en Expo.', variant: 'success' });
+                }).catch((error: unknown) => {
+                  showToast({ message: error instanceof Error ? error.message : 'No se pudo guardar la URL.', variant: 'error' });
+                }).finally(() => setSavingApiUrl(false));
+              }}
+            />
+            <Caption>La nueva dirección se usará en la siguiente consulta del panel.</Caption>
           </View>
 
           {/* Suministro */}

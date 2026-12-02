@@ -8,7 +8,7 @@
     { "type": "wokwi-led", "id": "led1", "top": 20, "left": 180, "attrs": { "color": "red", "label": "LOW" } },
     { "type": "wokwi-led", "id": "led2", "top": 70, "left": 180, "attrs": { "color": "yellow", "label": "MID" } },
     { "type": "wokwi-led", "id": "led3", "top": 120, "left": 180, "attrs": { "color": "green", "label": "HIGH" } },
-    { "type": "wokwi-led", "id": "motor1", "top": 170, "left": 180, "attrs": { "color": "blue", "label": "MOTOR" } },
+    { "type": "wokwi-led", "id": "motor1", "top": 170, "left": 180, "attrs": { "color": "blue", "label": "STATUS" } },
     { "type": "wokwi-resistor", "id": "r1", "top": 45, "left": 130, "attrs": { "value": "220" } },
     { "type": "wokwi-resistor", "id": "r2", "top": 95, "left": 130, "attrs": { "value": "220" } },
     { "type": "wokwi-resistor", "id": "r3", "top": 145, "left": 130, "attrs": { "value": "220" } },

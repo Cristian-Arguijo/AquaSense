@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, Pressable, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -39,12 +39,14 @@ import { calculateEstimatedReserveDays } from '@/services/simulationService';
 import type { WaterEvent } from '@/types/aquasense';
 import { formatDateTime, formatLiters, formatRelativeTime, formatTimeShort, getTimeGreeting } from '@/utils/formatters';
 import { LowReserveBanner } from '@/components/pipas/LowReserveBanner';
+import { useTankLevelPolling } from '@/services/api/useTankLevelPolling';
 
 export default function HomeScreen() {
   const p = usePalette();
   const router = useRouter();
   const {
     activeTank,
+    applyBackendLevel,
     setSimulatorOpen,
     simulateWaterArrival,
     stopWaterSupply,
@@ -52,6 +54,9 @@ export default function HomeScreen() {
     updateTankConfig,
     showToast,
   } = useAquaSense();
+
+  const onBackendLevel = useCallback((level: Parameters<typeof applyBackendLevel>[0]) => applyBackendLevel(level), [applyBackendLevel]);
+  const backendConnection = useTankLevelPolling('tank-1', onBackendLevel);
 
   const [consumptionOpen, setConsumptionOpen] = useState(false);
   const [dailyOpen, setDailyOpen] = useState(false);
@@ -109,7 +114,11 @@ export default function HomeScreen() {
           <Pressable onPress={() => setSimulatorOpen(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dotColor }} />
             <Text style={{ fontSize: 12, fontWeight: '500', color: p.textSecondary }}>
-              {isOffline ? 'Sensor simulado sin conexión' : 'Sensor simulado activo'}
+              {backendConnection === 'connected'
+                ? isOffline ? 'Backend conectado · sensor sin señal' : 'Backend conectado · sensor en línea'
+                : backendConnection === 'connecting' ? 'Conectando con AquaSense…'
+                : backendConnection === 'offline' ? 'Modo local · backend sin conexión'
+                : isOffline ? 'Modo local · sensor sin conexión' : 'Modo local · simulación activa'}
             </Text>
           </Pressable>
           {isLow && !isOffline && (
