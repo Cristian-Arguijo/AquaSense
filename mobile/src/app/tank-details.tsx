@@ -20,6 +20,7 @@ import { BottomSheet } from '@/components/ui/Overlays';
 import { useAquaSense } from '@/context/AquaSenseContext';
 import { calculateEstimatedReserveDays } from '@/services/simulationService';
 import { formatDateTime, formatLiters, formatTimeShort } from '@/utils/formatters';
+import { LowReserveBanner } from '@/components/pipas/LowReserveBanner';
 
 export default function TankDetailsScreen() {
   const p = usePalette();
@@ -123,6 +124,10 @@ export default function TankDetailsScreen() {
           </Pressable>
         </View>
       </Card>
+
+      {tankState.levelPct <= tankConfig.lowThresholdPct
+        ? <LowReserveBanner days={reserveDays} onRequest={() => router.push({ pathname: '/pipas/new-request', params: { tankId: tankConfig.id } })} />
+        : <PrimaryButton label="Pedir pipa" onPress={() => router.push({ pathname: '/pipas/new-request', params: { tankId: tankConfig.id } })} />}
 
       <Card style={{ paddingVertical: 4 }}>
         {rows.map((r, i) => {

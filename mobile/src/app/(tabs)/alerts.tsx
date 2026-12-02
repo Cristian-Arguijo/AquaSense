@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { AlertTriangle, BellOff, Check, CheckCheck, CheckCircle2, Droplets, Eye, WifiOff } from 'lucide-react-native';
 import { Screen } from '@/components/layout/Screen';
 import {
@@ -10,6 +11,7 @@ import {
   Heading,
   IconTile,
   PrimaryButton,
+  SecondaryButton,
   toneColor,
   usePalette,
 } from '@/components/ui/Base';
@@ -18,6 +20,7 @@ import { BottomSheet, ContextMenu } from '@/components/ui/Overlays';
 import { useAquaSense } from '@/context/AquaSenseContext';
 import type { AlertItem, AlertType } from '@/types/aquasense';
 import { formatDateTime, formatTimeShort, getDateGroupLabel } from '@/utils/formatters';
+import { calculateEstimatedReserveDays } from '@/services/simulationService';
 
 type AlertFilter = 'todas' | 'no_leidas' | AlertType;
 
@@ -163,6 +166,12 @@ export default function AlertsScreen() {
                 { label: 'Tanque', value: activeTank.tankConfig.name },
               ]}
             />
+            {selected.type === 'nivel_bajo' && (
+              <>
+                <Caption>Reserva estimada: {calculateEstimatedReserveDays(activeTank.tankState.availableLiters, activeTank.tankConfig.dailyConsumptionLiters) ?? '—'} días restantes.</Caption>
+                <SecondaryButton label="Solicitar pipa" onPress={() => { setSelected(null); router.push({ pathname: '/pipas/new-request', params: { tankId: activeTank.tankConfig.id } }); }} />
+              </>
+            )}
             {!selected.read && (
               <PrimaryButton
                 label="Marcar como leída"
