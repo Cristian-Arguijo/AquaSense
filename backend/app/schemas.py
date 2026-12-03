@@ -57,6 +57,7 @@ class TankLevelResponse(BaseModel):
     service_state: str = Field(alias="serviceState")
     last_reading_at: datetime | None = Field(alias="lastReadingAt")
     sensor_online: bool = Field(alias="sensorOnline")
+    unread_alerts_count: int = Field(default=0, alias="unreadAlertsCount")
 
 
 class TankReadingResponse(BaseModel):
@@ -97,3 +98,36 @@ class DemoSessionResponse(BaseModel):
     user: UserResponse
     token: str
     tanks: list[TankSummary]
+
+
+class AlertResponse(BaseModel):
+    alert_id: int = Field(alias="alertId")
+    tank_id: str = Field(alias="tankId")
+    type: Literal["llegada", "nivel_bajo", "tanque_lleno"]
+    created_at: datetime = Field(alias="createdAt")
+    level_percent: float = Field(alias="levelPercent")
+    liters: int
+    message: str
+    read: bool
+
+
+class AlertsReadAllResponse(BaseModel):
+    updated: int
+
+
+class ArrivalResponse(BaseModel):
+    arrival_id: int = Field(alias="arrivalId")
+    tank_id: str = Field(alias="tankId")
+    started_at: datetime = Field(alias="startedAt")
+    ended_at: datetime | None = Field(alias="endedAt")
+    start_liters: int = Field(alias="startLiters")
+    end_liters: int | None = Field(alias="endLiters")
+    liters_gained: int | None = Field(alias="litersGained")
+    open: bool
+
+
+class TankPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    low_threshold_percent: float | None = Field(default=None, alias="lowThresholdPercent", ge=5, le=90, allow_inf_nan=False)

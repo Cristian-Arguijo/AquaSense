@@ -8,6 +8,7 @@ export interface TankLevelDto {
   serviceState: 'tanque_lleno' | 'agua_llegando' | 'sin_agua';
   lastReadingAt: string | null;
   sensorOnline: boolean;
+  unreadAlertsCount?: number;
 }
 
 export interface DeviceLinkRequest {
@@ -44,6 +45,29 @@ export interface DemoSessionDto {
   tanks: BackendTank[];
 }
 
+export interface BackendAlertDto {
+  alertId: number;
+  tankId: string;
+  type: 'llegada' | 'nivel_bajo' | 'tanque_lleno';
+  createdAt: string;
+  levelPercent: number;
+  liters: number;
+  /** texto en español generado por el backend: todos los clientes muestran lo mismo */
+  message: string;
+  read: boolean;
+}
+
+export interface BackendArrivalDto {
+  arrivalId: number;
+  tankId: string;
+  startedAt: string;
+  endedAt: string | null;
+  startLiters: number;
+  endLiters: number | null;
+  litersGained: number | null;
+  open: boolean;
+}
+
 export interface ApiError {
   kind: 'http' | 'network' | 'timeout' | 'configuration';
   status: number | null;
@@ -75,7 +99,7 @@ export function setUserToken(token: string | null): void {
 
 async function request<T>(
   path: string,
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PATCH',
   keyType: 'app' | 'admin' | 'none',
   body?: unknown,
   timeoutMs = 5000,
@@ -163,4 +187,38 @@ export function startDemoSession(
   payload: { name: string; email: string; authMethod: 'google' | 'email' | 'guest' },
 ): Promise<ApiResult<DemoSessionDto>> {
   return request<DemoSessionDto>('/api/auth/demo-session', 'POST', 'none', payload, 3500);
+}
+
+/* ---------- Alertas y llegadas (el backend las genera al procesar cada lectura) ---------- */
+
+/** `since` (ISO) es inclusivo: el cliente descarta las alertas que ya conoce por id. */
+export function getAlerts(tankId: string, filters: { since?: string; unread?: boolean; limit?: number } = {}): Promise<ApiResult<BackendAlertDto[]>> {
+  const query = new URLSearchParams();
+  if (filters.since) query.set('since', filters.since);
+  if (filters.unread) query.set('unread', 'true');
+  if (filters.limit !== undefined) query.set('limit', String(filters.limit));
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return request<BackendAlertDto[]>(`/api/tanks/${encodeURIComponent(tankId)}/alerts${suffix}`, 'GET', 'app');
+}
+
+export function markAlertRead(tankId: string, alertId: number): Promise<ApiResult<BackendAlertDto>> {
+  return request<BackendAlertDto>(`/api/tanks/${encodeURIComponent(tankId)}/alerts/${alertId}/read`, 'POST', 'app', {});
+}
+
+export function markAllAlertsRead(tankId: string): Promise<ApiResult<{ updated: number }>> {
+  return request<{ updated: number }>(`/api/tanks/${encodeURIComponent(tankId)}/alerts/read-all`, 'POST', 'app', {});
+}
+
+export function getArrivals(tankId: string, filters: { from?: string; to?: string; limit?: number } = {}): Promise<ApiResult<BackendArrivalDto[]>> {
+  const query = new URLSearchParams();
+  if (filters.from) query.set('from', filters.from);
+  if (filters.to) query.set('to', filters.to);
+  if (filters.limit !== undefined) query.set('limit', String(filters.limit));
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return request<BackendArrivalDto[]>(`/api/tanks/${encodeURIComponent(tankId)}/arrivals${suffix}`, 'GET', 'app');
+}
+
+/** Edita el umbral de nivel bajo (5 a 90 %) o el nombre; el detector del backend usa el valor guardado. */
+export function patchTank(tankId: string, changes: { lowThresholdPercent?: number; name?: string }): Promise<ApiResult<BackendTank>> {
+  return request<BackendTank>(`/api/tanks/${encodeURIComponent(tankId)}`, 'PATCH', 'app', changes);
 }

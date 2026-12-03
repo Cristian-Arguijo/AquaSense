@@ -86,7 +86,7 @@ def test_level_empty_and_missing_tank(api_client) -> None:
     empty = client.get("/api/tanks/tank-1/level", headers=headers)
     assert empty.json() == {
         "tankId": "tank-1", "percent": 0.0, "liters": 0, "distanceCm": None,
-        "serviceState": "sin_agua", "lastReadingAt": None, "sensorOnline": False,
+        "serviceState": "sin_agua", "lastReadingAt": None, "sensorOnline": False, "unreadAlertsCount": 0,
     }
     missing = client.get("/api/tanks/no-existe/level", headers=headers)
     assert missing.status_code == 404

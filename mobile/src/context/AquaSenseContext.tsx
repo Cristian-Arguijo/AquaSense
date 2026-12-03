@@ -11,7 +11,11 @@ import { useColorScheme } from 'react-native';
 import {
   buildConfiguredTankUnit,
   buildSeededInitialState,
+  mergeBackendAlerts,
+  mergeBackendArrivals,
+  mergeBackendReadings,
   mergeBackendTanks,
+  newBackendAlerts,
   type ConfiguredTankInput,
   calculateLiters,
   getActiveTank,
@@ -19,7 +23,9 @@ import {
 } from '../services/simulationService';
 import { storageService } from '../services/storageService';
 import { buildPalette, type Palette } from '../theme';
+import type { BackendAlertDto, BackendArrivalDto } from '@/services/api/apiClient';
 import type {
+  AlertItem,
   AlertPreferences,
   AppearanceConfig,
   AquaSensePersistedState,
@@ -29,6 +35,13 @@ import type {
 } from '../types/aquasense';
 import type { TankSetup } from '../types/sensor';
 import { useAuth } from '@/context/AuthContext';
+import {
+  getArrivals,
+  getTankReadings,
+  markAlertRead as markBackendAlertRead,
+  markAllAlertsRead as markAllBackendAlertsRead,
+  patchTank,
+} from '@/services/api/apiClient';
 import { useTankLevelPolling, type BackendConnectionState } from '@/services/api/useTankLevelPolling';
 
 /** Nivel que devuelve el backend para un tanque (ver backend/app/routers/tanks.py) */
@@ -77,6 +90,8 @@ interface AquaSenseContextValue {
   applyBackendLevel: (tankId: string, reading: BackendLevelReading) => void;
   /** estado de la conexión con el backend para el tanque activo ('disabled' = tanque en modo local) */
   backendConnection: BackendConnectionState;
+  /** trae del backend las lecturas y llegadas de las últimas `hours` horas del tanque; false si no respondió */
+  refreshBackendHistory: (tankId: string, hours: number) => Promise<boolean>;
 }
 
 const AquaSenseContext = createContext<AquaSenseContextValue | null>(null);
@@ -153,6 +168,11 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   const activeTank = useMemo(() => getActiveTank(scopedState), [scopedState]);
+  // Último estado confirmado, para leerlo desde callbacks asíncronos sin volver a crearlos.
+  const stateRef = useRef(scopedState);
+  useEffect(() => {
+    stateRef.current = scopedState;
+  });
 
   // Bucle de simulación automática
   useEffect(() => {
@@ -240,6 +260,8 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         alerts: t.alerts.map((a) => (a.id === alertId ? { ...a, read: true } : a)),
       }))
     );
+    // alerta generada por el backend (id `be_<n>`): también se marca allá; si no hay conexión queda leída solo aquí
+    if (alertId.startsWith('be_')) void markBackendAlertRead(stateRef.current.activeTankId, Number(alertId.slice(3)));
   }, []);
   const markAlertUnread = useCallback((alertId: string) => {
     setState((prev) =>
@@ -253,10 +275,21 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setState((prev) =>
       mapActive(prev, (t) => ({ ...t, alerts: t.alerts.map((a) => ({ ...a, read: true })) }))
     );
+    const active = getActiveTank(stateRef.current);
+    if (active.tankConfig.sensorMode === 'physical') void markAllBackendAlertsRead(active.tankConfig.id);
     showToast({ message: 'Todas las alertas marcadas como leídas.', variant: 'success' });
   }, [showToast]);
 
   const updateTankConfig = useCallback((partial: Partial<TankConfig>) => {
+    // El detector del backend usa el umbral guardado allá: un tanque con sensor físico lo actualiza también ahí.
+    const active = getActiveTank(stateRef.current);
+    if (partial.lowThresholdPct !== undefined && active.tankConfig.sensorMode === 'physical') {
+      void patchTank(active.tankConfig.id, { lowThresholdPercent: partial.lowThresholdPct }).then((result) => {
+        if (!result.ok) {
+          showToast({ message: 'No se pudo actualizar el umbral en el backend: se aplicó solo en este celular.', variant: 'warning' });
+        }
+      });
+    }
     setState((prev) =>
       mapActive(prev, (t) => {
         const nextConfig: TankConfig = { ...t.tankConfig, ...partial };
@@ -270,7 +303,7 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         };
       })
     );
-  }, []);
+  }, [showToast]);
 
   const updateAlertPreferences = useCallback((partial: Partial<AlertPreferences>) => {
     setState((prev) => ({ ...prev, alertPreferences: { ...prev.alertPreferences, ...partial } }));
@@ -340,15 +373,54 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     );
   }, []);
 
-  // El nivel del tanque activo se consulta al backend en cualquier pantalla, solo si tiene un dispositivo vinculado
-  // (sensorMode 'physical'); los tanques con sensor simulado siguen con el motor local.
+  // El tanque activo se consulta al backend en cualquier pantalla, solo si tiene un dispositivo vinculado (sensorMode
+  // 'physical'): nivel, alertas nuevas (con `since`) y llegadas, en el mismo ciclo de 5 s. Los tanques con sensor
+  // simulado siguen con el motor local, que es quien genera sus alertas.
   const polledTankId = activeTank.tankConfig.id;
-  const onBackendLevel = useCallback((level: BackendLevelReading) => applyBackendLevel(polledTankId, level), [applyBackendLevel, polledTankId]);
+
+  /** ÚNICO punto de enganche para avisar de una alerta nueva del backend. Hoy: aviso dentro de la app. */
+  const onNewBackendAlert = useCallback(
+    (items: AlertItem[]) => {
+      for (const item of items.slice(0, 2)) {
+        showToast({ message: item.description, variant: item.type === 'nivel_bajo' ? 'warning' : item.type === 'tanque_lleno' ? 'success' : 'info' });
+      }
+    },
+    [showToast]
+  );
+
+  const pollingHandlers = useMemo(
+    () => ({
+      onLevel: (level: BackendLevelReading) => applyBackendLevel(polledTankId, level),
+      onAlerts: (alerts: BackendAlertDto[], initial: boolean) => {
+        // la primera descarga son alertas ya existentes (no se avisan como nuevas)
+        if (!initial) {
+          const fresh = newBackendAlerts(stateRef.current, polledTankId, alerts);
+          if (fresh.length > 0) onNewBackendAlert(fresh);
+        }
+        setState((prev) => mergeBackendAlerts(prev, polledTankId, alerts));
+      },
+      onArrivals: (arrivals: BackendArrivalDto[]) => setState((prev) => mergeBackendArrivals(prev, polledTankId, arrivals)),
+    }),
+    [applyBackendLevel, polledTankId, onNewBackendAlert]
+  );
   const backendConnection = useTankLevelPolling(
     polledTankId,
-    onBackendLevel,
+    pollingHandlers,
     isHydrated && !!userId && activeTank.tankConfig.sensorMode === 'physical'
   );
+
+  const refreshBackendHistory = useCallback(async (tankId: string, hours: number): Promise<boolean> => {
+    const from = new Date(Date.now() - hours * 3_600_000).toISOString();
+    const [readings, arrivals] = await Promise.all([getTankReadings(tankId, { from, limit: 500 }), getArrivals(tankId, { from, limit: 100 })]);
+    if (!readings.ok && !arrivals.ok) return false;
+    setState((prev) => {
+      let next = prev;
+      if (readings.ok) next = mergeBackendReadings(next, tankId, readings.data);
+      if (arrivals.ok) next = mergeBackendArrivals(next, tankId, arrivals.data);
+      return next;
+    });
+    return readings.ok && arrivals.ok;
+  }, []);
 
   const unreadAlertsCount = useMemo(
     () => activeTank.alerts.filter((a) => !a.read).length,
@@ -389,6 +461,7 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       configureLinkedTank,
       applyBackendLevel,
       backendConnection,
+      refreshBackendHistory,
       addConfiguredTank,
       importBackendTanks,
     }),
@@ -402,6 +475,7 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       configureLinkedTank,
       applyBackendLevel,
       backendConnection,
+      refreshBackendHistory,
       addConfiguredTank,
       importBackendTanks,
     ]

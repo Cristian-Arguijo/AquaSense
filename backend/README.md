@@ -128,3 +128,33 @@ La app ya no lleva llaves de administrador ni de lectura. Abre sesión con su co
 - Las llaves `x-admin-key` / `x-app-key` siguen funcionando para `curl`, `seed.py` y clientes antiguos; los tanques creados con ellas no tienen dueño.
 - **La sesión es simulada:** no pide contraseña ni verifica el correo, así que quien conozca un correo obtiene su token. `POST /api/auth/demo-session` es el único punto que hay que reemplazar por un inicio de sesión real (contraseña, Google OAuth, etc.); el resto ya trabaja con el token.
 - Bases de datos existentes: al arrancar se añade sola la columna `tanks.user_id` (no hay migraciones con Alembic todavía).
+
+## Alertas y llegadas del servicio
+
+El backend detecta los eventos al procesar cada lectura (en la misma petición de `POST /api/readings`, sin tareas diferidas), usando el nivel **suavizado** (media móvil). La app solo los muestra.
+
+| Evento | Regla (valores por defecto, ajustables por variable de entorno) |
+|---|---|
+| Llegada del agua | Sube al menos 3 puntos en 3 lecturas sin bajadas mayores a 0.5, **o** un salto único de 10 puntos. Termina tras 3 lecturas sin subir o al llenarse; guarda hora de fin y litros ganados. Una llegada abierta no genera otra alerta. |
+| Nivel bajo | Cruza hacia abajo el umbral del tanque (`lowThresholdPercent`); se rearma sobre umbral + 5. Si la primera lectura ya está por debajo, también avisa. |
+| Tanque lleno | Cruza hacia arriba 95 %; se rearma bajo 90 %. |
+
+Variables: `ARRIVAL_MIN_RISE_PCT`, `ARRIVAL_WINDOW`, `NOISE_TOLERANCE_PCT`, `ARRIVAL_JUMP_PCT`, `ARRIVAL_END_READINGS`, `LOW_REARM_MARGIN_PCT`, `FULL_THRESHOLD_PCT`, `FULL_REARM_PCT`. Una distancia mayor que la altura útil + 5 % se guarda pero no cuenta para detectar eventos.
+
+Endpoints (`x-user-token`, solo el dueño del tanque; las llaves siguen valiendo para `curl`):
+
+| Ruta | Función |
+|---|---|
+| `GET /api/tanks/{id}/alerts?since=&unread=&limit=` | Alertas, las más recientes primero (`since` inclusivo, `limit` máx. 200). |
+| `POST /api/tanks/{id}/alerts/{alertId}/read` · `POST .../alerts/read-all` | Marcar leída(s). Requieren usuario o llave de administrador. |
+| `GET /api/tanks/{id}/arrivals?from=&to=&limit=` | Llegadas: inicio, fin, litros ganados y `open`. |
+| `PATCH /api/tanks/{id}` | `{ "lowThresholdPercent": 5-90, "name"? }`. |
+| `GET /api/tanks/{id}/level` | Ahora incluye `unreadAlertsCount` y el `serviceState` guardado por el detector. |
+
+Los textos de las alertas (en español, sin prometer suministro) los genera el backend para que todos los clientes muestren lo mismo.
+
+### Ensayo de la demostración sin Wokwi
+```powershell
+python scripts/simulate_arrival.py --link --admin-key <ADMIN_KEY> --token <DEVICE_TOKEN> --interval 2 --tank-id tank-demo --app-key <APP_API_KEY>
+```
+Envía: nivel bajo → llegada gradual → tanque lleno → consumo → nivel bajo (`--fast` para ir rápido; `--height` y `--capacity` si el tanque es otro). Sin `--link`, el dispositivo debe estar vinculado desde la app.

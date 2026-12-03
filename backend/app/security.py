@@ -71,6 +71,10 @@ def link_principal(
     _reject("UNAUTHORIZED", "La solicitud no está autorizada.")
 
 
+# Escribir (marcar alertas, editar el tanque): la misma regla que vincular: llave de administrador o usuario con sesión.
+write_principal = link_principal
+
+
 def read_principal(
     db: Annotated[Session, Depends(get_db)],
     x_admin_key: str | None = Header(default=None),

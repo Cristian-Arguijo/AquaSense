@@ -2,15 +2,15 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
-from app.models import Device, Reading, Tank
+from app.models import Alert, Device, Reading, Tank, TankDetectionState
 from app.routers.auth import tank_summary
-from app.schemas import TankLevelResponse, TankReadingResponse, TankSummary
-from app.security import Principal, ensure_tank_access, read_principal
+from app.schemas import TankLevelResponse, TankPatch, TankReadingResponse, TankSummary
+from app.security import Principal, ensure_tank_access, read_principal, write_principal
 from app.services.service_state import determine_service_state
 
 router = APIRouter(prefix="/api/tanks", tags=["tanks"])
@@ -59,11 +59,15 @@ def get_tank_level(
             .order_by(Reading.created_at.desc(), Reading.id.desc())
             .limit(3)
         ))
+    unread = db.scalar(select(func.count()).select_from(Alert).where(Alert.tank_id == tank.id, Alert.read.is_(False))) or 0
     if not readings:
         return TankLevelResponse(
             tankId=tank.id, percent=0.0, liters=0, distanceCm=None,
-            serviceState="sin_agua", lastReadingAt=None, sensorOnline=False,
+            serviceState="sin_agua", lastReadingAt=None, sensorOnline=False, unreadAlertsCount=unread,
         )
+    # El estado del servicio sale del detector (se guarda al procesar cada lectura). Si el tanque aún no tiene estado
+    # (datos anteriores al detector) se usa la estimación antigua.
+    detection = db.get(TankDetectionState, tank.id)
 
     latest = readings[0]
     timestamp = _utc(latest.created_at)
@@ -73,9 +77,10 @@ def get_tank_level(
         percent=latest.percent,
         liters=latest.liters,
         distanceCm=latest.distance_cm,
-        serviceState=determine_service_state(list(reversed(readings))),
+        serviceState=detection.service_state if detection is not None else determine_service_state(list(reversed(readings))),
         lastReadingAt=timestamp,
         sensorOnline=online,
+        unreadAlertsCount=unread,
     )
 
 
@@ -106,3 +111,20 @@ def get_tank_readings(
         )
         for item in readings
     ]
+
+
+@router.patch("/{tank_id}", response_model=TankSummary)
+def update_tank(
+    tank_id: str,
+    payload: TankPatch,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(write_principal)],
+) -> TankSummary:
+    """Edita el umbral de nivel bajo (5 a 90 %) o el nombre. El detector usa el valor guardado aquí."""
+    tank = _tank_or_404(db, tank_id, principal)
+    if payload.name is not None:
+        tank.name = payload.name
+    if payload.low_threshold_percent is not None:
+        tank.low_threshold_percent = payload.low_threshold_percent
+    db.commit()
+    return tank_summary(tank, db.scalar(select(Device).where(Device.tank_id == tank.id)))
