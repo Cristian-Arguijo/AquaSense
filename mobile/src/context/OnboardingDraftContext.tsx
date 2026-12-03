@@ -21,6 +21,9 @@ export interface MeasurementSelection {
 interface Value {
   tankDraft: TankDraft | null;
   measurement: MeasurementSelection | null;
+  /** id del tanque que se está configurando: se genera una vez para que reintentar «Ir a mi panel» no cree duplicados */
+  createdTankId: string | null;
+  setCreatedTankId: (id: string | null) => void;
   setTankDraft: (d: TankDraft | null) => void;
   setMeasurement: (m: MeasurementSelection | null) => void;
   clear: () => void;
@@ -32,9 +35,19 @@ const Ctx = createContext<Value | null>(null);
 export function OnboardingDraftProvider({ children }: React.PropsWithChildren) {
   const [tankDraft, setTankDraft] = useState<TankDraft | null>(null);
   const [measurement, setMeasurement] = useState<MeasurementSelection | null>(null);
+  const [createdTankId, setCreatedTankId] = useState<string | null>(null);
   const value = useMemo(
-    () => ({ tankDraft, measurement, setTankDraft, setMeasurement, clear: () => { setTankDraft(null); setMeasurement(null); } }),
-    [tankDraft, measurement]
+    () => ({
+      tankDraft,
+      measurement,
+      createdTankId,
+      setCreatedTankId,
+      // si el usuario edita el tanque, se genera un id nuevo
+      setTankDraft: (d: TankDraft | null) => { setTankDraft(d); setCreatedTankId(null); },
+      setMeasurement,
+      clear: () => { setTankDraft(null); setMeasurement(null); setCreatedTankId(null); },
+    }),
+    [tankDraft, measurement, createdTankId]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

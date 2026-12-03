@@ -305,6 +305,8 @@ function buildSeededTankUnit(
 }
 
 export interface ConfiguredTankInput {
+  /** id del tanque en el backend (si no se da, se genera uno local) */
+  id?: string;
   name: string;
   capacityLiters: number;
   currentPercent: number;
@@ -313,6 +315,7 @@ export interface ConfiguredTankInput {
   turnSchedule: string;
   measurementMode: 'sensor' | 'manual';
   sensorId?: string;
+  sensorMode?: 'simulated' | 'physical';
   sensorPurchaseRequested?: boolean;
 }
 
@@ -321,7 +324,7 @@ export function buildConfiguredTankUnit(input: ConfiguredTankInput): TankUnitDat
   const now = new Date();
   const pct = clampPct(input.currentPercent);
   const config: TankConfig = {
-    id: `tank_${now.getTime()}_${Math.random().toString(36).slice(2, 6)}`,
+    id: input.id ?? `tank_${now.getTime()}_${Math.random().toString(36).slice(2, 6)}`,
     name: input.name,
     locationLabel: input.turnSchedule || 'Sin horario definido',
     type: 'cisterna',
@@ -332,6 +335,7 @@ export function buildConfiguredTankUnit(input: ConfiguredTankInput): TankUnitDat
     sourceType: input.sourceType,
     turnSchedule: input.turnSchedule,
     measurementMode: input.measurementMode,
+    sensorMode: input.measurementMode === 'sensor' && input.sensorId ? input.sensorMode ?? 'simulated' : undefined,
     sensorPurchaseRequested: input.sensorPurchaseRequested,
   };
   const liters = calculateLiters(pct, config.capacityLiters);
@@ -777,6 +781,76 @@ export const simulationService = {
         ...unit.activeConditions,
         sensor_sin_conexion: false,
       },
+    }));
+  },
+
+  /**
+   * Aplica una lectura que llegó del backend (sensor físico o Wokwi) al tanque indicado.
+   * Genera eventos y alertas como cualquier cambio de nivel y guarda el punto en el historial.
+   * - `opts.online`: estado del sensor según el backend (si falta, se considera en línea si la lectura tiene < 5 min).
+   * - `opts.supply`: estado del suministro que calcula el backend (llegó el agua / tanque lleno / sin agua).
+   */
+  applyExternalReading(
+    state: AquaSensePersistedState,
+    tankId: string,
+    levelPct: number,
+    readingAtIso: string,
+    opts: { online?: boolean; supply?: SupplyStatus } = {}
+  ): AquaSensePersistedState {
+    const unit = state.tanks.find((t) => t.tankConfig.id === tankId);
+    if (!unit) return state;
+    const next = clampPct(levelPct);
+    const diff = next - unit.tankState.levelPct;
+    const fresh = opts.online ?? Date.now() - new Date(readingAtIso).getTime() <= 5 * 60 * 1000;
+    const sensorStatus = fresh ? 'en_linea' : 'sin_conexion';
+    const liters = calculateLiters(next, unit.tankConfig.capacityLiters);
+
+    const withTank = (st: AquaSensePersistedState, fn: (u: TankUnitData) => TankUnitData): AquaSensePersistedState => ({
+      ...st,
+      tanks: st.tanks.map((t) => (t.tankConfig.id === tankId ? fn(t) : t)),
+    });
+    // un punto por lectura en la gráfica (sin duplicar la misma lectura)
+    const addPoint = (u: TankUnitData): ReadingPoint[] =>
+      u.readings.some((r) => r.id === `ext_${readingAtIso}`)
+        ? u.readings
+        : [...u.readings, { id: `ext_${readingAtIso}`, timestamp: readingAtIso, levelPct: next, liters }].slice(-240);
+
+    // Sin cambio real de nivel: solo se actualiza la hora, el estado del sensor y el suministro
+    if (Math.abs(diff) < 0.5) {
+      return withTank(state, (u) => ({
+        ...u,
+        readings: addPoint(u),
+        tankState: {
+          ...u.tankState,
+          sensorStatus,
+          lastReadingAt: readingAtIso,
+          supplyStatus:
+            opts.supply ??
+            (u.tankState.supplyStatus === 'agua_llegando' ? (u.tankState.levelPct >= 100 ? 'tanque_lleno' : 'sin_entrada') : u.tankState.supplyStatus),
+        },
+      }));
+    }
+    if (!fresh) return withTank(state, (u) => ({ ...u, tankState: { ...u.tankState, sensorStatus } }));
+
+    const { tankConfig } = unit;
+    const hitLow = next <= tankConfig.lowThresholdPct && unit.tankState.levelPct > tankConfig.lowThresholdPct;
+    const scoped = withTank({ ...state, activeTankId: tankId }, (u) => ({ ...u, tankState: { ...u.tankState, sensorStatus: 'en_linea' } }));
+    const result = simulationService.applyLevelTransition(scoped, {
+      nextPct: next,
+      // El backend solo confirma «llegando» tras varias lecturas al alza: si lo afirma o dice «lleno» se respeta;
+      // si dice «sin agua» pero el nivel acaba de subir, manda la inferencia de la app.
+      nextSupplyStatus:
+        opts.supply && opts.supply !== 'sin_entrada'
+          ? opts.supply
+          : diff > 0 ? (next >= 100 ? 'tanque_lleno' : 'agua_llegando') : 'sin_entrada',
+      eventType: diff > 0 ? (next >= 100 ? 'tanque_lleno' : 'llegada') : hitLow ? 'nivel_bajo' : 'consumo',
+      eventTitle: diff > 0 ? (next >= 100 ? 'Tanque lleno' : 'Agua llegando al tanque') : hitLow ? 'Nivel bajo detectado' : 'Consumo de agua registrado',
+      eventDescription: `El sensor reporta ${Math.round(next)} % (${diff > 0 ? '+' : ''}${Math.round(diff)} puntos).`,
+    });
+    return withTank({ ...result, activeTankId: state.activeTankId }, (u) => ({
+      ...u,
+      readings: addPoint({ ...u, readings: u.readings.filter((r) => !r.id.startsWith('rd_') || r.timestamp !== u.tankState.lastReadingAt) }),
+      tankState: { ...u.tankState, sensorStatus, lastReadingAt: readingAtIso },
     }));
   },
 

@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
-import { ArrowRight, Bell, Check, Cpu, Droplets, MessageCircle, Sparkles } from 'lucide-react-native';
+import { AlertCircle, ArrowRight, Bell, Check, Cpu, Droplets, MessageCircle, Sparkles } from 'lucide-react-native';
 import { F, FlowButton, FlowHeader, FlowShell, H1, Lead, SetupStepper, SoftCard } from '@/components/flow/FlowKit';
 import { SetupReadyIllustration } from '@/components/flow/Illustrations';
 import { useAquaSense } from '@/context/AquaSenseContext';
 import { useAuth } from '@/context/AuthContext';
-import { useOnboardingDraft } from '@/context/OnboardingDraftContext';
-import { useSensor } from '@/context/SensorContext';
 import { linkDevice } from '@/services/api/apiClient';
 import { hydrateRuntimeApiBaseUrl, isBackendEnabled } from '@/utils/config';
+import { useOnboardingDraft } from '@/context/OnboardingDraftContext';
+import { useSensor } from '@/context/SensorContext';
 
 const COPANBYTE_WHATSAPP_NUMBER = '50400000000';
 const SOURCE_LABELS = {
@@ -40,8 +40,10 @@ export default function SetupCompleteScreen() {
   const { user, isGuest } = useAuth();
   const aqua = useAquaSense();
   const sensor = useSensor();
-  const { tankDraft, measurement, clear } = useOnboardingDraft();
+  const { tankDraft, measurement, createdTankId, setCreatedTankId, clear } = useOnboardingDraft();
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [sensorConflict, setSensorConflict] = useState(false);
 
   if (!tankDraft || !measurement) return <Redirect href="/(onboarding)/tank-setup" />;
 
@@ -51,40 +53,63 @@ export default function SetupCompleteScreen() {
     `Hola equipo Copanbyte AquaSense, soy ${user?.name ?? 'un usuario'}. Terminé la configuración de "${tankDraft.name}" (${tankDraft.capacityLiters} L) y me interesa adquirir un sensor.`
   )}`;
 
-  const finish = async () => {
+  /**
+   * 1) si eligió sensor y el backend (FastAPI) está configurado, vincula el dispositivo con el tanque;
+   *    un 409 (código ya usado en otro tanque) se muestra sin romper el flujo;
+   *    si el backend no responde o no está configurado, se continúa en modo local (sensor simulado);
+   * 2) agrega el tanque al Dashboard y marca la configuración inicial como completada.
+   */
+  const finish = async (forceManual = false) => {
     if (saving) return;
     setSaving(true);
-    await hydrateRuntimeApiBaseUrl();
-    if (isAutomatic && isBackendEnabled()) {
-      const result = await linkDevice({
-        deviceId: measurement.sensorId?.trim() || 'AQS-000123',
-        tankId: 'tank-1',
-        name: tankDraft.name,
-        capacityLiters: tankDraft.capacityLiters,
-        usableHeightCm: 120,
-        lowThresholdPercent: tankDraft.lowAlertThreshold,
-      });
-      if (!result.ok) {
-        aqua.showToast({ message: `No se pudo vincular el dispositivo: ${result.error.message}`, variant: 'error' });
-        setSaving(false);
-        return;
+    setError('');
+
+    // El id se genera una sola vez: reintentar no crea tanques nuevos y el backend lo trata como idempotente.
+    const tankId = createdTankId ?? `tank_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    if (!createdTankId) setCreatedTankId(tankId);
+
+    let linkedToBackend = false;
+    if (isAutomatic && !forceManual) {
+      await hydrateRuntimeApiBaseUrl();
+      if (isBackendEnabled()) {
+        const result = await linkDevice({
+          deviceId: measurement.sensorId?.trim() || 'AQS-000123',
+          tankId,
+          name: tankDraft.name,
+          capacityLiters: tankDraft.capacityLiters,
+          usableHeightCm: 120,
+          lowThresholdPercent: tankDraft.lowAlertThreshold,
+        });
+        if (result.ok) {
+          linkedToBackend = true;
+        } else if (result.error.status === 409) {
+          setSensorConflict(true);
+          setError(`${result.error.message} Vuelve atrás para usar otro código o continúa en modo manual.`);
+          setSaving(false);
+          return;
+        } else {
+          // sin conexión, sin URL o llaves incorrectas: no se bloquea la configuración
+          aqua.showToast({ message: `Sin conexión con el backend (${result.error.message}). Se usará el modo local.`, variant: 'info' });
+        }
       }
     }
-    // 1) guarda el tanque en el estado del Dashboard (queda seleccionado)
+
     aqua.addConfiguredTank({
+      id: tankId,
       name: tankDraft.name,
       capacityLiters: tankDraft.capacityLiters,
       currentPercent: tankDraft.currentPercent,
       lowAlertThreshold: tankDraft.lowAlertThreshold,
       sourceType: tankDraft.sourceType,
       turnSchedule: tankDraft.turnSchedule,
-      measurementMode: measurement.measurementMode,
-      sensorId: measurement.sensorId,
+      measurementMode: forceManual || !isAutomatic ? 'manual' : 'sensor',
+      sensorId: isAutomatic && !forceManual ? measurement.sensorId : undefined,
+      // 'physical' = el nivel lo reporta el backend (ESP32 / Wokwi); 'simulated' = lo simula la app
+      sensorMode: isAutomatic && !forceManual ? (linkedToBackend ? 'physical' : 'simulated') : undefined,
       sensorPurchaseRequested: measurement.sensorPurchaseRequested,
     });
-    // 2) marca la configuración inicial como completada (y vincula el sensor si lo hay).
-    //    El guardián de rutas del layout raíz abre el Dashboard.
-    sensor.finishOnboarding(isAutomatic && measurement.sensorId ? { id: measurement.sensorId, model: 'AquaSense Nivel v1' } : null);
+    // El guardián de rutas del layout raíz abre el Dashboard.
+    sensor.finishOnboarding(isAutomatic && !forceManual && measurement.sensorId ? { id: measurement.sensorId, model: 'AquaSense Nivel v1' } : null);
     clear();
   };
 
@@ -137,7 +162,17 @@ export default function SetupCompleteScreen() {
         </View>
       </SoftCard>
 
-      <FlowButton label="Ir a mi panel" iconRight={<ArrowRight size={16} color="#fff" />} loading={saving} style={{ marginTop: 16 }} onPress={finish} />
+      {error ? (
+        <View accessibilityRole="alert" style={{ marginTop: 12, borderRadius: 16, borderWidth: 1, borderColor: '#FECACA', backgroundColor: '#FEF2F2', padding: 14, gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+            <AlertCircle size={16} color={F.danger} style={{ marginTop: 2 }} />
+            <Text style={{ flex: 1, fontSize: 12.5, lineHeight: 18, color: '#991B1B' }}>{error}</Text>
+          </View>
+          {sensorConflict ? <FlowButton label="Continuar en modo manual" variant="outline" style={{ height: 44 }} onPress={() => void finish(true)} /> : null}
+        </View>
+      ) : null}
+
+      <FlowButton label="Ir a mi panel" iconRight={<ArrowRight size={16} color="#fff" />} loading={saving} loadingLabel="Guardando..." style={{ marginTop: 16 }} onPress={() => void finish()} />
     </FlowShell>
   );
 }

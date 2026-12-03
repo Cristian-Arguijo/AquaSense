@@ -31,7 +31,7 @@ import {
 } from '@/components/ui/Base';
 import { DetailList } from '@/components/ui/DetailList';
 import { BottomSheet, ContextMenu } from '@/components/ui/Overlays';
-import { useAquaSense } from '@/context/AquaSenseContext';
+import { useAquaSense, type BackendLevelReading } from '@/context/AquaSenseContext';
 import { tap } from '@/utils/haptics';
 import { averageIntervalDays, computeTurnos, formatDuration, streak as turnoStreak, type Turno } from '@/utils/turnos';
 import { AreaChart } from '@/components/ui/AreaChart';
@@ -55,8 +55,11 @@ export default function HomeScreen() {
     showToast,
   } = useAquaSense();
 
-  const onBackendLevel = useCallback((level: Parameters<typeof applyBackendLevel>[0]) => applyBackendLevel(level), [applyBackendLevel]);
-  const backendConnection = useTankLevelPolling('tank-1', onBackendLevel);
+  // El nivel se consulta al backend solo si ESTE tanque tiene un dispositivo vinculado (sensorMode 'physical');
+  // los tanques con sensor simulado siguen con el motor local.
+  const polledTankId = activeTank.tankConfig.id;
+  const onBackendLevel = useCallback((level: BackendLevelReading) => applyBackendLevel(polledTankId, level), [applyBackendLevel, polledTankId]);
+  const backendConnection = useTankLevelPolling(polledTankId, onBackendLevel, activeTank.tankConfig.sensorMode === 'physical');
 
   const [consumptionOpen, setConsumptionOpen] = useState(false);
   const [dailyOpen, setDailyOpen] = useState(false);

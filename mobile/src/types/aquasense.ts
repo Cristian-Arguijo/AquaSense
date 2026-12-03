@@ -42,6 +42,8 @@ export interface TankConfig {
   sourceType?: 'red_municipal' | 'bomba_automatica' | 'turno_programado';
   turnSchedule?: string;
   measurementMode?: 'sensor' | 'manual';
+  /** 'simulated' = lo simula la app; 'physical' = lo reporta un ESP32 al servidor */
+  sensorMode?: 'simulated' | 'physical';
   sensorPurchaseRequested?: boolean;
 }
 

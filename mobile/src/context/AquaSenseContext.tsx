@@ -29,6 +29,15 @@ import type {
 import type { TankSetup } from '../types/sensor';
 import { useAuth } from '@/context/AuthContext';
 
+/** Nivel que devuelve el backend para un tanque (ver backend/app/routers/tanks.py) */
+export interface BackendLevelReading {
+  percent: number;
+  liters: number;
+  lastReadingAt: string | null;
+  sensorOnline: boolean;
+  serviceState: 'tanque_lleno' | 'agua_llegando' | 'sin_agua';
+}
+
 interface AquaSenseContextValue {
   state: AquaSensePersistedState;
   activeTank: TankUnitData;
@@ -61,7 +70,7 @@ interface AquaSenseContextValue {
   updateAppearance: (partial: Partial<AppearanceConfig>) => void;
   addConfiguredTank: (input: ConfiguredTankInput) => void;
   configureLinkedTank: (tank: TankSetup, sensorId: string, levelPct: number, addingSensor?: boolean) => void;
-  applyBackendLevel: (reading: { percent: number; liters: number; lastReadingAt: string | null; sensorOnline: boolean; serviceState: 'tanque_lleno' | 'agua_llegando' | 'sin_agua' }) => void;
+  applyBackendLevel: (tankId: string, reading: BackendLevelReading) => void;
 }
 
 const AquaSenseContext = createContext<AquaSenseContextValue | null>(null);
@@ -141,14 +150,14 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Bucle de simulación automática
   useEffect(() => {
-    if (!isHydrated || !userId || !scopedState.autoSimulationEnabled || activeTank.tankState.sensorStatus === 'sin_conexion') {
+    if (!isHydrated || !userId || !scopedState.autoSimulationEnabled || activeTank.tankState.sensorStatus === 'sin_conexion' || activeTank.tankConfig.sensorMode === 'physical') {
       return;
     }
     const timer = setInterval(() => {
       setState((prev) => simulationService.runSimulationTick(prev));
     }, 2200);
     return () => clearInterval(timer);
-  }, [isHydrated, userId, scopedState.autoSimulationEnabled, activeTank.tankState.sensorStatus]);
+  }, [isHydrated, userId, scopedState.autoSimulationEnabled, activeTank.tankState.sensorStatus, activeTank.tankConfig.sensorMode]);
 
   const dismissToast = useCallback((id: string) => {
     clearTimeout(toastTimers.current[id]);
@@ -306,31 +315,19 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   }, []);
 
-  const applyBackendLevel = useCallback((reading: { percent: number; liters: number; lastReadingAt: string | null; sensorOnline: boolean; serviceState: 'tanque_lleno' | 'agua_llegando' | 'sin_agua' }) => {
-    setState((prev) => mapActive(prev, (unit) => {
-      const timestamp = reading.lastReadingAt ?? unit.tankState.lastReadingAt;
-      const point = {
-        id: `api_${reading.lastReadingAt ?? 'empty'}`,
-        timestamp,
-        levelPct: reading.percent,
-        liters: reading.liters,
-      };
-      const readings = reading.lastReadingAt
-        ? [...unit.readings.filter((item) => item.timestamp !== reading.lastReadingAt), point].slice(-240)
-        : unit.readings;
-      return {
-        ...unit,
-        tankState: {
-          ...unit.tankState,
-          levelPct: reading.percent,
-          availableLiters: reading.liters,
-          sensorStatus: reading.sensorOnline ? 'en_linea' : 'sin_conexion',
-          supplyStatus: reading.serviceState === 'tanque_lleno' ? 'tanque_lleno' : reading.serviceState === 'agua_llegando' ? 'agua_llegando' : 'sin_entrada',
-          lastReadingAt: timestamp,
-        },
-        readings,
-      };
-    }));
+  /**
+   * Aplica el nivel que reporta el backend (sensor real o Wokwi) al tanque indicado.
+   * Pasa por el mismo camino que cualquier cambio de nivel, así se generan los eventos,
+   * el historial y las alertas (llegó el agua, nivel bajo, tanque lleno).
+   */
+  const applyBackendLevel = useCallback((tankId: string, reading: BackendLevelReading) => {
+    if (!reading.lastReadingAt) return; // el sensor todavía no ha enviado nada
+    setState((prev) =>
+      simulationService.applyExternalReading(prev, tankId, reading.percent, reading.lastReadingAt as string, {
+        online: reading.sensorOnline,
+        supply: reading.serviceState === 'tanque_lleno' ? 'tanque_lleno' : reading.serviceState === 'agua_llegando' ? 'agua_llegando' : 'sin_entrada',
+      })
+    );
   }, []);
 
   const unreadAlertsCount = useMemo(
