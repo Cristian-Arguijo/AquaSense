@@ -11,13 +11,15 @@ import { ActivityIndicator, View } from 'react-native';
 import { PipasProvider } from '@/context/PipasContext';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { hydrateRuntimeApiBaseUrl } from '@/utils/config';
+import { useBackendTankSync } from '@/services/api/useBackendTankSync';
 
 function Shell() {
   useEffect(() => { void hydrateRuntimeApiBaseUrl(); }, []);
   const { palette, hydrated: aquaHydrated } = useAquaSense();
   const auth = useAuth();
   const sensor = useSensor();
-  if (auth.status === 'cargando' || !sensor.hydrated || !aquaHydrated) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.canvas }}><ActivityIndicator color={palette.accent} size="large" /></View>;
+  const backendSynced = useBackendTankSync();
+  if (auth.status === 'cargando' || !backendSynced || !sensor.hydrated || !aquaHydrated) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.canvas }}><ActivityIndicator color={palette.accent} size="large" /></View>;
   return (
     <>
       <StatusBar style={palette.isDark ? 'light' : 'dark'} />

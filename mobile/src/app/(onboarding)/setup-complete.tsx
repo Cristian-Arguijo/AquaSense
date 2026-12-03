@@ -7,6 +7,7 @@ import { SetupReadyIllustration } from '@/components/flow/Illustrations';
 import { useAquaSense } from '@/context/AquaSenseContext';
 import { useAuth } from '@/context/AuthContext';
 import { linkDevice } from '@/services/api/apiClient';
+import { ensureBackendSession } from '@/services/api/backendSession';
 import { hydrateRuntimeApiBaseUrl, isBackendEnabled } from '@/utils/config';
 import { useOnboardingDraft } from '@/context/OnboardingDraftContext';
 import { useSensor } from '@/context/SensorContext';
@@ -72,14 +73,18 @@ export default function SetupCompleteScreen() {
     if (isAutomatic && !forceManual) {
       await hydrateRuntimeApiBaseUrl();
       if (isBackendEnabled()) {
-        const result = await linkDevice({
-          deviceId: measurement.sensorId?.trim() || 'AQS-000123',
-          tankId,
-          name: tankDraft.name,
-          capacityLiters: tankDraft.capacityLiters,
-          usableHeightCm: tankDraft.usableHeightCm,
-          lowThresholdPercent: tankDraft.lowAlertThreshold,
-        });
+        // la app vincula con la sesión del usuario (token), no con llaves de administrador
+        const session = user ? await ensureBackendSession(user) : null;
+        const result = session?.ok
+          ? await linkDevice({
+              deviceId: measurement.sensorId?.trim() || 'AQS-000123',
+              tankId,
+              name: tankDraft.name,
+              capacityLiters: tankDraft.capacityLiters,
+              usableHeightCm: tankDraft.usableHeightCm,
+              lowThresholdPercent: tankDraft.lowAlertThreshold,
+            })
+          : session ?? { ok: false as const, error: { kind: 'configuration' as const, status: null, code: 'NO_SESSION', message: 'No hay sesión con el backend.' } };
         if (result.ok) {
           linkedToBackend = true;
         } else if (result.error.status === 409) {
@@ -88,7 +93,7 @@ export default function SetupCompleteScreen() {
           setSaving(false);
           return;
         } else {
-          // sin conexión, sin URL o llaves incorrectas: no se bloquea la configuración
+          // sin conexión, sin URL o sesión no válida: no se bloquea la configuración
           aqua.showToast({ message: `Sin conexión con el backend (${result.error.message}). Se usará el modo local.`, variant: 'info' });
         }
       }

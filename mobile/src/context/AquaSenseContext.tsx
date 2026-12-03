@@ -11,6 +11,7 @@ import { useColorScheme } from 'react-native';
 import {
   buildConfiguredTankUnit,
   buildSeededInitialState,
+  mergeBackendTanks,
   type ConfiguredTankInput,
   calculateLiters,
   getActiveTank,
@@ -70,6 +71,8 @@ interface AquaSenseContextValue {
   updateAlertPreferences: (partial: Partial<AlertPreferences>) => void;
   updateAppearance: (partial: Partial<AppearanceConfig>) => void;
   addConfiguredTank: (input: ConfiguredTankInput) => void;
+  /** agrega los tanques guardados en el backend que este celular no tiene */
+  importBackendTanks: (tanks: ConfiguredTankInput[]) => void;
   configureLinkedTank: (tank: TankSetup, sensorId: string, levelPct: number, addingSensor?: boolean) => void;
   applyBackendLevel: (tankId: string, reading: BackendLevelReading) => void;
   /** estado de la conexión con el backend para el tanque activo ('disabled' = tanque en modo local) */
@@ -276,6 +279,10 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setState((prev) => ({ ...prev, appearance: { ...prev.appearance, ...partial } }));
   }, []);
 
+  const importBackendTanks = useCallback((tanks: ConfiguredTankInput[]) => {
+    setState((prev) => mergeBackendTanks(prev, tanks));
+  }, []);
+
   const addConfiguredTank = useCallback((input: ConfiguredTankInput) => {
     setState((prev) => {
       const unit = buildConfiguredTankUnit(input);
@@ -383,6 +390,7 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       applyBackendLevel,
       backendConnection,
       addConfiguredTank,
+      importBackendTanks,
     }),
     [
       scopedState, activeTank, isHydrated, palette, isDarkActive, isSimulatorOpen, isAppearanceOpen,
@@ -395,6 +403,7 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       applyBackendLevel,
       backendConnection,
       addConfiguredTank,
+      importBackendTanks,
     ]
   );
 

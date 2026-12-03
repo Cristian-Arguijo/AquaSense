@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -66,3 +67,33 @@ class TankReadingResponse(BaseModel):
     percent: float
     liters: int
     created_at: datetime = Field(alias="createdAt")
+
+
+class DemoSessionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=160)
+    email: str = Field(min_length=3, max_length=200, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+    auth_method: Literal["google", "email", "guest"] = Field(alias="authMethod")
+
+
+class UserResponse(BaseModel):
+    id: str
+    name: str
+    email: str
+    auth_method: str = Field(alias="authMethod")
+
+
+class TankSummary(BaseModel):
+    tank_id: str = Field(alias="tankId")
+    name: str
+    capacity_liters: int = Field(alias="capacityLiters")
+    usable_height_cm: float = Field(alias="usableHeightCm")
+    low_threshold_percent: float = Field(alias="lowThresholdPercent")
+    device_id: str | None = Field(alias="deviceId")
+
+
+class DemoSessionResponse(BaseModel):
+    user: UserResponse
+    token: str
+    tanks: list[TankSummary]

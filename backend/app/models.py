@@ -8,6 +8,21 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
 
+class User(Base):
+    """Persona que usa la app. El token de sesión permite consultar y vincular SUS tanques sin llevar llaves de administrador."""
+
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    email: Mapped[str] = mapped_column(String(200), nullable=False, unique=True)
+    auth_method: Mapped[str] = mapped_column(String(20), nullable=False)
+    token: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    tanks: Mapped[list[Tank]] = relationship(back_populates="owner")
+
+
 class Tank(Base):
     __tablename__ = "tanks"
 
@@ -16,8 +31,11 @@ class Tank(Base):
     capacity_liters: Mapped[int] = mapped_column(Integer, nullable=False)
     usable_height_cm: Mapped[float] = mapped_column(Float, nullable=False)
     low_threshold_percent: Mapped[float] = mapped_column(Float, nullable=False)
+    # Dueño del tanque. NULL = tanque creado con la llave de administrador (curl, seed.py, pruebas).
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
+    owner: Mapped[User | None] = relationship(back_populates="tanks")
     device: Mapped[Device | None] = relationship(back_populates="tank", uselist=False, cascade="all, delete-orphan")
 
 

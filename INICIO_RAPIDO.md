@@ -20,12 +20,10 @@ cd mobile
 npm install
 Copy-Item .env.example .env
 ```
-En `mobile/.env` pon las mismas llaves del backend y la dirección de tu laptop:
+En `mobile/.env` pon la dirección de tu laptop (la app **no necesita llaves**: abre sesión con el correo de la cuenta y usa el token que recibe):
 ```
 EXPO_PUBLIC_USE_BACKEND=true
 EXPO_PUBLIC_API_URL=http://<IP-de-tu-laptop>:8000     # ipconfig → IPv4 del Wi-Fi
-EXPO_PUBLIC_APP_API_KEY=<APP_API_KEY>
-EXPO_PUBLIC_ADMIN_KEY=<ADMIN_KEY>
 ```
 Luego `npm start` y escanea el QR con Expo Go (celular y laptop en la **misma red**; en redes de universidad que aíslan equipos usa el hotspot del celular).
 La URL del backend también se cambia dentro de la app, sin recompilar: **Simulador IoT → Conexión del backend**.
@@ -40,11 +38,13 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/readings -ContentT
 ```
 La app lo muestra en unos 5 s en cualquier pantalla, con eventos y alertas. El backend promedia las últimas 3 lecturas.
 Un dispositivo solo puede estar en un tanque: para repetir la prueba con otro tanque, borra `backend/aquasense.db` y reinicia.
+
+**Misma cuenta en dos celulares:** si entras con el mismo correo en otro celular, la app trae tus tanques del backend y no repite la configuración. El invitado es distinto en cada celular. La sesión es simulada (sin contraseña); ver `backend/README.md` → *Usuarios y sesión*.
 Con el ESP32 de Wokwi se usa un túnel (`cloudflared`); ver `backend/README.md` y `Circuito/README.md`.
 
 ## 4. APK
 `cd mobile; npx eas-cli build -p android --profile preview` (en la nube) o `npm run apk:local` (requiere Android SDK; ver `mobile/scripts/build-apk.cjs`).
-Las variables `EXPO_PUBLIC_*` del APK van con `eas env` o `mobile/.env`; las llaves **quedan dentro de la app**: solo para prototipo.
+Las variables `EXPO_PUBLIC_*` del APK van con `eas env` o `mobile/.env` y **quedan dentro de la app**; ya no incluyen llaves de administrador.
 
 ## Firewall de Windows
 Si el celular no conecta, abre en PowerShell como administrador:

@@ -113,3 +113,18 @@ Esperado: lista de lecturas del tanque desde la más reciente a la más antigua.
 - `python seed.py` crea o actualiza de forma idempotente `tank-1` y su vínculo con `AQS-000123`.
 
 Las pruebas automatizadas se ejecutan desde `backend/` con `python -m pytest`.
+
+## Usuarios y sesión (base para cuentas reales)
+
+La app ya no lleva llaves de administrador ni de lectura. Abre sesión con su correo y trabaja con un token:
+
+| Ruta | Quién | Qué hace |
+|---|---|---|
+| `POST /api/auth/demo-session` | cualquiera | `{ name, email, authMethod: google/email/guest }` → `{ user, token, tanks }`. Crea o recupera al usuario por su correo. |
+| `POST /api/devices/link` | `x-user-token` o `x-admin-key` | Un usuario vincula un dispositivo a **su** tanque (el tanque nuevo queda a su nombre). |
+| `GET /api/tanks` | `x-user-token` (o llaves) | Lista los tanques del usuario (con las llaves, todos). |
+| `GET /api/tanks/{id}/level` y `/readings` | `x-user-token` (o llaves) | Solo el dueño del tanque (403 si es de otra cuenta). |
+
+- Las llaves `x-admin-key` / `x-app-key` siguen funcionando para `curl`, `seed.py` y clientes antiguos; los tanques creados con ellas no tienen dueño.
+- **La sesión es simulada:** no pide contraseña ni verifica el correo, así que quien conozca un correo obtiene su token. `POST /api/auth/demo-session` es el único punto que hay que reemplazar por un inicio de sesión real (contraseña, Google OAuth, etc.); el resto ya trabaja con el token.
+- Bases de datos existentes: al arrancar se añade sola la columna `tanks.user_id` (no hay migraciones con Alembic todavía).

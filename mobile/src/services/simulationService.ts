@@ -359,6 +359,23 @@ export function buildConfiguredTankUnit(input: ConfiguredTankInput): TankUnitDat
   };
 }
 
+/**
+ * Agrega al estado los tanques guardados en el backend que este celular aún no tiene (misma cuenta en otro
+ * celular o app reinstalada). El primero reemplaza a los tanques de demostración; es idempotente (compara por id).
+ */
+export function mergeBackendTanks(state: AquaSensePersistedState, tanks: ConfiguredTankInput[]): AquaSensePersistedState {
+  const missing = tanks.filter((t) => t.id && !state.tanks.some((u) => u.tankConfig.id === t.id));
+  if (missing.length === 0) return state;
+  const units = missing.map(buildConfiguredTankUnit);
+  return {
+    ...state,
+    tanks: state.demoSeed ? units : [...state.tanks, ...units],
+    activeTankId: state.demoSeed ? units[0].tankConfig.id : state.activeTankId,
+    autoSimulationEnabled: false,
+    demoSeed: false,
+  };
+}
+
 export function buildSeededInitialState(): AquaSensePersistedState {
   const primaryTank = buildSeededTankUnit(DEFAULT_TANK_CONFIG, 35, 0);
   const secondaryTank = buildSeededTankUnit(SECONDARY_TANK_CONFIG, 68, 5);

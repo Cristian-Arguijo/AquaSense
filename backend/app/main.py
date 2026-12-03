@@ -9,9 +9,9 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from app.config import settings
-from app.db import Base, engine
+from app.db import ensure_schema
 from app.middleware import RequestSizeLimitMiddleware
-from app.routers import devices, health, readings, tanks
+from app.routers import auth, devices, health, readings, tanks
 from app import models as _models  # Registra las tablas en Base.metadata.
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -20,7 +20,7 @@ logger = logging.getLogger("aquasense.api")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
-    Base.metadata.create_all(bind=engine)
+    ensure_schema()
     yield
 
 
@@ -31,7 +31,7 @@ app.add_middleware(
     allow_origins=settings.cors_origin_list,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "x-admin-key", "x-app-key", "x-device-token"],
+    allow_headers=["Content-Type", "x-admin-key", "x-app-key", "x-device-token", "x-user-token"],
 )
 
 
@@ -62,6 +62,7 @@ async def unexpected_error_handler(_: Request, exc: Exception) -> JSONResponse:
 
 
 app.include_router(health.router)
+app.include_router(auth.router)
 app.include_router(devices.router)
 app.include_router(readings.router)
 app.include_router(tanks.router)

@@ -29,6 +29,21 @@ export interface TankReadingDto {
   createdAt: string;
 }
 
+export interface BackendTank {
+  tankId: string;
+  name: string;
+  capacityLiters: number;
+  usableHeightCm: number;
+  lowThresholdPercent: number;
+  deviceId: string | null;
+}
+
+export interface DemoSessionDto {
+  user: { id: string; name: string; email: string; authMethod: 'google' | 'email' | 'guest' };
+  token: string;
+  tanks: BackendTank[];
+}
+
 export interface ApiError {
   kind: 'http' | 'network' | 'timeout' | 'configuration';
   status: number | null;
@@ -44,14 +59,27 @@ interface ErrorPayload {
 }
 
 function statusMessage(status: number): string {
-  if (status === 401 || status === 403) return 'La app no está autorizada para consultar el backend.';
+  if (status === 401) return 'La sesión con el backend no es válida. Vuelve a iniciar sesión.';
+  if (status === 403) return 'Este tanque pertenece a otra cuenta.';
   if (status === 404) return 'No se encontró el tanque solicitado.';
   if (status === 409) return 'El dispositivo ya está vinculado a otro tanque.';
   if (status >= 500) return 'El backend no está disponible temporalmente.';
   return 'No se pudo completar la solicitud al backend.';
 }
 
-async function request<T>(path: string, method: 'GET' | 'POST', keyType: 'app' | 'admin', body?: unknown): Promise<ApiResult<T>> {
+// Token de la sesión del usuario (ver backendSession.ts). Con token la app NO necesita llaves de administrador ni de lectura.
+let userToken: string | null = null;
+export function setUserToken(token: string | null): void {
+  userToken = token;
+}
+
+async function request<T>(
+  path: string,
+  method: 'GET' | 'POST',
+  keyType: 'app' | 'admin' | 'none',
+  body?: unknown,
+  timeoutMs = 5000,
+): Promise<ApiResult<T>> {
   await hydrateRuntimeApiBaseUrl();
   if (!isBackendEnabled()) {
     return { ok: false, error: { kind: 'configuration', status: null, code: 'BACKEND_DISABLED', message: 'La app está usando el modo local.' } };
@@ -62,14 +90,17 @@ async function request<T>(path: string, method: 'GET' | 'POST', keyType: 'app' |
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`${baseUrl}${path}`, {
       method,
       signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
-        [keyType === 'app' ? 'x-app-key' : 'x-admin-key']: keyType === 'app' ? APP_API_KEY : ADMIN_KEY,
+        // preferencia: sesión de usuario; las llaves quedan como respaldo para pruebas con curl o clientes antiguos
+        ...(userToken ? { 'x-user-token': userToken } : {}),
+        ...(!userToken && keyType === 'app' && APP_API_KEY ? { 'x-app-key': APP_API_KEY } : {}),
+        ...(!userToken && keyType === 'admin' && ADMIN_KEY ? { 'x-admin-key': ADMIN_KEY } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -125,4 +156,11 @@ export function getTankReadings(
   const queryString = query.toString();
   const suffix = queryString ? `?${queryString}` : '';
   return request<TankReadingDto[]>(`/api/tanks/${encodeURIComponent(tankId)}/readings${suffix}`, 'GET', 'app');
+}
+
+/** Abre (o recupera) la sesión del usuario en el backend. Sesión simulada: ver backend/app/routers/auth.py. */
+export function startDemoSession(
+  payload: { name: string; email: string; authMethod: 'google' | 'email' | 'guest' },
+): Promise<ApiResult<DemoSessionDto>> {
+  return request<DemoSessionDto>('/api/auth/demo-session', 'POST', 'none', payload, 3500);
 }

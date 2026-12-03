@@ -8,30 +8,48 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.models import Device, Reading, Tank
-from app.schemas import TankLevelResponse, TankReadingResponse
-from app.security import require_app_key
+from app.routers.auth import tank_summary
+from app.schemas import TankLevelResponse, TankReadingResponse, TankSummary
+from app.security import Principal, ensure_tank_access, read_principal
 from app.services.service_state import determine_service_state
 
-router = APIRouter(prefix="/api/tanks", tags=["tanks"], dependencies=[Depends(require_app_key)])
+router = APIRouter(prefix="/api/tanks", tags=["tanks"])
 
 
 def _utc(value: datetime) -> datetime:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
-def _tank_or_404(db: Session, tank_id: str) -> Tank:
+def _tank_or_404(db: Session, tank_id: str, principal: Principal) -> Tank:
     tank = db.get(Tank, tank_id)
     if tank is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "TANK_NOT_FOUND", "message": "No se encontró el tanque solicitado."},
         )
+    ensure_tank_access(principal, tank)
     return tank
 
 
+@router.get("", response_model=list[TankSummary])
+def list_tanks(
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(read_principal)],
+) -> list[TankSummary]:
+    """Tanques del usuario con sesión (con las llaves de administrador / lectura, todos)."""
+    query = select(Tank).order_by(Tank.created_at, Tank.id)
+    if principal.user is not None:
+        query = query.where(Tank.user_id == principal.user.id)
+    return [tank_summary(tank, db.scalar(select(Device).where(Device.tank_id == tank.id))) for tank in db.scalars(query)]
+
+
 @router.get("/{tank_id}/level", response_model=TankLevelResponse)
-def get_tank_level(tank_id: str, db: Annotated[Session, Depends(get_db)]) -> TankLevelResponse:
-    tank = _tank_or_404(db, tank_id)
+def get_tank_level(
+    tank_id: str,
+    db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(read_principal)],
+) -> TankLevelResponse:
+    tank = _tank_or_404(db, tank_id, principal)
     device = db.scalar(select(Device).where(Device.tank_id == tank.id))
     readings: list[Reading] = []
     if device is not None:
@@ -65,11 +83,12 @@ def get_tank_level(tank_id: str, db: Annotated[Session, Depends(get_db)]) -> Tan
 def get_tank_readings(
     tank_id: str,
     db: Annotated[Session, Depends(get_db)],
+    principal: Annotated[Principal, Depends(read_principal)],
     from_: Annotated[datetime | None, Query(alias="from")] = None,
     to: datetime | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> list[TankReadingResponse]:
-    tank = _tank_or_404(db, tank_id)
+    tank = _tank_or_404(db, tank_id, principal)
     device = db.scalar(select(Device).where(Device.tank_id == tank.id))
     if device is None:
         return []
