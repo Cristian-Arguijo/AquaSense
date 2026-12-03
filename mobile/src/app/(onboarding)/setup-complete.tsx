@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Linking, Pressable, Text, TextInput, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { AlertCircle, ArrowRight, Bell, Check, Cpu, Droplets, MessageCircle, Sparkles } from 'lucide-react-native';
 import { F, FlowButton, FlowHeader, FlowShell, H1, Lead, SetupStepper, SoftCard } from '@/components/flow/FlowKit';
@@ -8,7 +8,7 @@ import { useAquaSense } from '@/context/AquaSenseContext';
 import { useAuth } from '@/context/AuthContext';
 import { linkDevice } from '@/services/api/apiClient';
 import { ensureBackendSession } from '@/services/api/backendSession';
-import { hydrateRuntimeApiBaseUrl, isBackendEnabled } from '@/utils/config';
+import { getApiBaseUrl, hydrateRuntimeApiBaseUrl, isBackendEnabled, setRuntimeApiBaseUrl } from '@/utils/config';
 import { useOnboardingDraft } from '@/context/OnboardingDraftContext';
 import { useSensor } from '@/context/SensorContext';
 
@@ -45,6 +45,13 @@ export default function SetupCompleteScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [sensorConflict, setSensorConflict] = useState(false);
+  // Dirección del backend: se guarda ANTES de vincular, así no hay que abrir el simulador primero.
+  const [backendUrl, setBackendUrl] = useState('');
+  useEffect(() => {
+    let mounted = true;
+    void hydrateRuntimeApiBaseUrl().then(() => { if (mounted) setBackendUrl(getApiBaseUrl()); });
+    return () => { mounted = false; };
+  }, []);
 
   if (!tankDraft || !measurement) return <Redirect href="/(onboarding)/tank-setup" />;
 
@@ -72,6 +79,14 @@ export default function SetupCompleteScreen() {
     let linkedToBackend = false;
     if (isAutomatic && !forceManual) {
       await hydrateRuntimeApiBaseUrl();
+      try {
+        // Solo se toca si cambió: así una URL ya guardada (o la de la compilación) no se pisa.
+        if (backendUrl.trim() !== getApiBaseUrl()) await setRuntimeApiBaseUrl(backendUrl);
+      } catch (urlError) {
+        setError(urlError instanceof Error ? urlError.message : 'La dirección del backend no es válida.');
+        setSaving(false);
+        return;
+      }
       if (isBackendEnabled()) {
         // la app vincula con la sesión del usuario (token), no con llaves de administrador
         const session = user ? await ensureBackendSession(user) : null;
@@ -166,6 +181,26 @@ export default function SetupCompleteScreen() {
           </Text>
         </View>
       </SoftCard>
+
+      {isAutomatic ? (
+        <View style={{ marginTop: 12, gap: 6 }}>
+          <Text style={{ fontSize: 12.5, fontWeight: '700', color: F.ink }}>Dirección del backend</Text>
+          <TextInput
+            accessibilityLabel="Dirección del backend"
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            value={backendUrl}
+            onChangeText={setBackendUrl}
+            placeholder="http://192.168.0.6:8000"
+            placeholderTextColor={F.muted}
+            style={{ minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: F.border, backgroundColor: '#fff', paddingHorizontal: 14, color: F.ink }}
+          />
+          <Text style={{ fontSize: 11.5, color: F.muted, lineHeight: 16 }}>
+            Dirección de tu laptop con el backend encendido, con http:// y sin / al final (la ves con ipconfig). Si la dejas vacía, el tanque queda en modo local.
+          </Text>
+        </View>
+      ) : null}
 
       {error ? (
         <View accessibilityRole="alert" style={{ marginTop: 12, borderRadius: 16, borderWidth: 1, borderColor: '#FECACA', backgroundColor: '#FEF2F2', padding: 14, gap: 10 }}>

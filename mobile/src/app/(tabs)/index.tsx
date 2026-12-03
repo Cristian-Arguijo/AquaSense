@@ -3,6 +3,7 @@ import { Animated, Easing, Pressable, Text, TextInput, View } from 'react-native
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import {
+  BellRing,
   CalendarClock,
   CheckCircle2,
   ChevronRight,
@@ -25,6 +26,7 @@ import {
   IconTile,
   InfoHint,
   PrimaryButton,
+  SecondaryButton,
   SectionTitle,
   toneColor,
   usePalette,
@@ -39,6 +41,8 @@ import { calculateEstimatedReserveDays } from '@/services/simulationService';
 import type { WaterEvent } from '@/types/aquasense';
 import { formatDateTime, formatLiters, formatRelativeTime, formatTimeShort, getTimeGreeting } from '@/utils/formatters';
 import { LowReserveBanner } from '@/components/pipas/LowReserveBanner';
+import { AdBanner } from '@/components/ads/AdBanner';
+import { SUBSCRIPTION_CTA_ENABLED } from '@/utils/config';
 
 export default function HomeScreen() {
   const p = usePalette();
@@ -306,6 +310,9 @@ export default function HomeScreen() {
         </Card>
       </Pressable>
 
+      {/* Publicidad (RP-12): debajo de la información del tanque y del turno de agua */}
+      <AdBanner />
+
       {/* Últimas 24 horas */}
       <Pressable accessibilityRole="button" accessibilityLabel="Ver historial completo" onPress={() => router.navigate('/history')}>
         <Card style={{ gap: 6 }}>
@@ -380,6 +387,19 @@ export default function HomeScreen() {
           })}
         </DividedList>
       </View>
+
+      {/* Plan Plus: al final del panel, nunca antes de los datos del tanque */}
+      {SUBSCRIPTION_CTA_ENABLED ? (
+        <Card style={{ gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <IconTile size={36}>
+              <BellRing size={18} color={p.accent} />
+            </IconTile>
+            <Text style={{ flex: 1, fontSize: 14, fontWeight: '700', color: p.textPrimary }}>Recibe avisos por WhatsApp o SMS</Text>
+          </View>
+          <SecondaryButton label="Ver Plan Plus" onPress={() => router.push('/plan-plus')} />
+        </Card>
+      ) : null}
 
       {/* Hoja: registrar consumo */}
       <BottomSheet open={consumptionOpen} onClose={() => setConsumptionOpen(false)} title="Registrar consumo" subtitle="Simulación rápida">

@@ -11,6 +11,8 @@ import {
   Info,
   Layers,
   LogOut,
+  Megaphone,
+  BadgeCheck,
   Palette as PaletteIcon,
   Play,
   Radio,
@@ -40,6 +42,8 @@ import type { TankType } from '@/types/aquasense';
 import { formatLiters } from '@/utils/formatters';
 import { useSensor } from '@/context/SensorContext';
 import { useAuth } from '@/context/AuthContext';
+import { useAds } from '@/context/AdsContext';
+import { SUBSCRIPTION_CTA_ENABLED } from '@/utils/config';
 
 type Section = 'root' | 'tank' | 'notifications' | 'device' | 'demo' | 'profile';
 type Field = 'name' | 'capacity' | 'type' | 'consumption' | 'threshold' | null;
@@ -123,6 +127,7 @@ export default function SettingsScreen() {
   } = useAquaSense();
   const sensorContext = useSensor();
   const auth = useAuth();
+  const ads = useAds();
   const { tankConfig, tankState } = activeTank;
   const { alertPreferences, appearance, autoSimulationEnabled } = state;
 
@@ -193,6 +198,8 @@ export default function SettingsScreen() {
               <SettingRow key="t" icon={<Waves size={18} color={p.accent} />} label="Configuración de mi tanque" value={`${tankConfig.name} · ${formatLiters(tankConfig.capacityLiters)} · Mín. ${tankConfig.lowThresholdPct} %`} onPress={() => setSection('tank')} />,
               <SettingRow key="n" icon={<Bell size={18} color={toneColor(p, 'amber')} />} label="Preferencias de notificaciones" value={alertsSummary || 'Todas desactivadas'} onPress={() => setSection('notifications')} />,
               <SettingRow key="a" icon={<PaletteIcon size={18} color={p.accent} />} label="Apariencia" value={modeLabel} onPress={() => setAppearanceOpen(true)} />,
+              ...(SUBSCRIPTION_CTA_ENABLED ? [<SettingRow key="plus" icon={<BadgeCheck size={18} color={p.accent} />} label="Mejorar a Plan Plus" description="Avisos por WhatsApp o SMS" onPress={() => router.push('/plan-plus')} />] : []),
+              <SettingRow key="ads" icon={<Megaphone size={18} color={p.accent} />} label="Publicidad y privacidad" description="Por qué ves anuncios y qué datos no se comparten" onPress={() => ads.setDisclosureOpen(true)} />,
               <SettingRow key="pipas" icon={<Truck size={18} color={p.accent} />} label="Pipas de agua" description="Consulta tus pedidos y su estado" onPress={() => router.push('/pipas/history')} />,
               <SettingRow key="sensor-add" icon={<Cpu size={18} color={p.accent} />} label="Agregar otro sensor" description="Vincula un segundo sensor AquaSense" onPress={() => { sensorContext.beginAddingSensor(); router.push('/(onboarding)/scan-qr?add=1'); }} />,
               <SettingRow key="sensor-wifi" icon={<Radio size={18} color={p.accent} />} label="Cambiar red WiFi" description="Configura la red de tu sensor" onPress={() => { sensorContext.beginAddingSensor(); router.push('/(onboarding)/wifi?add=1'); }} />,

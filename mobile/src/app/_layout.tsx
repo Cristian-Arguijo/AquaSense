@@ -9,6 +9,8 @@ import { SnackbarHost } from '@/components/ui/Overlays';
 import { SensorProvider, useSensor } from '@/context/SensorContext';
 import { ActivityIndicator, View } from 'react-native';
 import { PipasProvider } from '@/context/PipasContext';
+import { AdsProvider } from '@/context/AdsContext';
+import { AdDisclosureSheet } from '@/components/sheets/AdDisclosureSheet';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { hydrateRuntimeApiBaseUrl } from '@/utils/config';
 import { useBackendTankSync } from '@/services/api/useBackendTankSync';
@@ -29,10 +31,11 @@ function Shell() {
         <Stack.Protected guard={auth.isAuthenticated && (!sensor.onboardingDone || sensor.addingSensor)}>
           <Stack.Screen name="(onboarding)" />
         </Stack.Protected>
-        <Stack.Protected guard={auth.isAuthenticated && !!sensor.onboardingDone}><Stack.Screen name="(tabs)" /><Stack.Screen name="tank-details" /><Stack.Screen name="pipas" /></Stack.Protected>
+        <Stack.Protected guard={auth.isAuthenticated && !!sensor.onboardingDone}><Stack.Screen name="(tabs)" /><Stack.Screen name="tank-details" /><Stack.Screen name="pipas" /><Stack.Screen name="ads" /><Stack.Screen name="plan-plus" /></Stack.Protected>
       </Stack>
       <SimulatorSheet />
       <AppearanceSheet />
+      <AdDisclosureSheet />
       <SnackbarHost bottomOffset={72} />
     </>
   );
@@ -41,7 +44,7 @@ function Shell() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <AuthProvider><AquaSenseProvider><SensorProvider><PipasProvider><Shell /></PipasProvider></SensorProvider></AquaSenseProvider></AuthProvider>
+      <AuthProvider><AquaSenseProvider><SensorProvider><PipasProvider><AdsProvider><Shell /></AdsProvider></PipasProvider></SensorProvider></AquaSenseProvider></AuthProvider>
     </SafeAreaProvider>
   );
 }

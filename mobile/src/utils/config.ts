@@ -51,3 +51,17 @@ export async function setRuntimeApiBaseUrl(url: string): Promise<void> {
   if (normalized) await AsyncStorage.setItem(RUNTIME_API_URL_KEY, normalized);
   else await AsyncStorage.removeItem(RUNTIME_API_URL_KEY);
 }
+
+// --- Publicidad (RP-12): categoría + zona general, nunca datos del usuario ---
+export const ADS_ENABLED = process.env.EXPO_PUBLIC_ADS_ENABLED?.trim().toLowerCase() !== 'false';
+export const ADS_ZONE = 'tegucigalpa-comayaguela';
+export const ADS_ZONE_LABELS: Record<string, string> = { [ADS_ZONE]: 'Tegucigalpa y Comayagüela' };
+/** Segmentación por colonia: fuera de esta fase (requiere aviso de privacidad y consentimiento). Sin lógica. */
+export const ADS_COLONIA_TARGETING_ENABLED = false;
+
+// --- Plan Plus (contratación por WhatsApp) ---
+/** false oculta por completo la fila de Ajustes, la tarjeta de Inicio y la pantalla. */
+export const SUBSCRIPTION_CTA_ENABLED = process.env.EXPO_PUBLIC_SUBSCRIPTION_CTA_ENABLED?.trim().toLowerCase() !== 'false';
+/** Número internacional sin signos (504 + 8 dígitos). [pendiente]: sin número, el botón se oculta y se muestra «Próximamente». */
+export const SUBSCRIPTION_WHATSAPP = (process.env.EXPO_PUBLIC_SUBSCRIPTION_WHATSAPP ?? '').replace(/\D/g, '');
+export const PLUS_PRICE_LPS_YEAR = 1500;
