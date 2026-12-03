@@ -1,16 +1,19 @@
 import logging
-from datetime import timezone
+from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db import get_db
 from app.models import Device, Reading
 from app.schemas import ReadingAccepted, ReadingCreate
 from app.security import verify_device_token
+from app.services.alerts import process_reading
 from app.services.conversion import convert_distance, moving_average_distance
+from app.services.events import DetectionParams
 
 router = APIRouter(prefix="/api", tags=["readings"])
 logger = logging.getLogger("aquasense.readings")
@@ -55,6 +58,12 @@ def receive_reading(
         liters=calculated.liters,
     )
     db.add(reading)
+    # Detección de llegada / nivel bajo / tanque lleno en la MISMA petición (no hay tareas diferidas), con el nivel
+    # suavizado. Una distancia imposible para este tanque (mayor que su altura útil + 5 %) se guarda pero no cuenta.
+    if payload.distance_cm <= tank.usable_height_cm * 1.05:
+        process_reading(db, tank, calculated.percent, calculated.liters, datetime.now(timezone.utc), DetectionParams.from_settings(settings))
+    else:
+        logger.warning("Lectura fuera de rango físico deviceId=%s distancia=%.1f cm: no se usa para detectar eventos", payload.device_id, payload.distance_cm)
     db.commit()
     db.refresh(reading)
 

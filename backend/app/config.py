@@ -23,6 +23,16 @@ class Settings(BaseSettings):
     max_request_body_bytes: int = Field(default=16_384, gt=0)
     cors_origins: str = "http://localhost:8081,http://localhost:19006"
 
+    # Detección de eventos (ver app/services/events.py). Todos se pueden ajustar por variable de entorno.
+    arrival_min_rise_pct: float = Field(default=3.0, gt=0)   # subida acumulada mínima para la llegada gradual
+    arrival_window: int = Field(default=3, ge=2)             # lecturas que se miran para la subida sostenida
+    noise_tolerance_pct: float = Field(default=0.5, ge=0)    # bajada permitida entre lecturas (ruido)
+    arrival_jump_pct: float = Field(default=10.0, gt=0)      # salto único que cuenta como llegada (demostración)
+    arrival_end_readings: int = Field(default=3, ge=1)       # lecturas sin subir para cerrar la llegada
+    low_rearm_margin_pct: float = Field(default=5.0, ge=0)   # histéresis del nivel bajo
+    full_threshold_pct: float = Field(default=95.0, gt=0, le=100)
+    full_rearm_pct: float = Field(default=90.0, gt=0, le=100)
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

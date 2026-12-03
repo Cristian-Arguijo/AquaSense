@@ -2,12 +2,12 @@
 
 from sqlalchemy import select
 
-from app.db import Base, SessionLocal, engine
+from app.db import SessionLocal, ensure_schema
 from app.models import Device, Tank
 
 
 def seed() -> None:
-    Base.metadata.create_all(bind=engine)
+    ensure_schema()  # tablas (incluidas alertas y llegadas) y columnas nuevas, de forma idempotente
     with SessionLocal() as db:
         tank = db.get(Tank, "tank-1")
         if tank is None:

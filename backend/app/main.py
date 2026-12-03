@@ -11,7 +11,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.db import ensure_schema
 from app.middleware import RequestSizeLimitMiddleware
-from app.routers import auth, devices, health, readings, tanks
+from app.routers import alerts, auth, devices, health, readings, tanks
 from app import models as _models  # Registra las tablas en Base.metadata.
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -30,7 +30,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
     allow_headers=["Content-Type", "x-admin-key", "x-app-key", "x-device-token", "x-user-token"],
 )
 
@@ -66,3 +66,4 @@ app.include_router(auth.router)
 app.include_router(devices.router)
 app.include_router(readings.router)
 app.include_router(tanks.router)
+app.include_router(alerts.router)

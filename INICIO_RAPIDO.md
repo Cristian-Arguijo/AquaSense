@@ -36,7 +36,8 @@ Sin `.env` la app arranca en modo local.
 Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/readings -ContentType 'application/json' `
   -Headers @{ 'x-device-token' = '<token del DEVICE_TOKENS>' } -Body '{"deviceId":"AQS-000123","distanceCm":60}'
 ```
-La app lo muestra en unos 5 s en cualquier pantalla, con eventos y alertas. El backend promedia las últimas 3 lecturas.
+La app lo muestra en unos 5 s en cualquier pantalla. El backend promedia las últimas 3 lecturas y **genera las alertas** (llegó el agua, nivel bajo, tanque lleno) y el historial de llegadas; la app solo las muestra, con un aviso dentro de la app y el contador en la pestaña Alertas.
+Para ensayar el recorrido completo sin Wokwi: `python backend/scripts/simulate_arrival.py --token <DEVICE_TOKEN> --interval 2` (ver `backend/README.md`).
 Un dispositivo solo puede estar en un tanque: para repetir la prueba con otro tanque, borra `backend/aquasense.db` y reinicia.
 
 **Misma cuenta en dos celulares:** si entras con el mismo correo en otro celular, la app trae tus tanques del backend y no repite la configuración. El invitado es distinto en cada celular. La sesión es simulada (sin contraseña); ver `backend/README.md` → *Usuarios y sesión*.
@@ -52,3 +53,6 @@ Si el celular no conecta, abre en PowerShell como administrador:
 netsh advfirewall firewall add rule name="AquaSense API 8000" dir=in action=allow protocol=TCP localport=8000 profile=any
 netsh advfirewall firewall add rule name="Expo Metro 8081" dir=in action=allow protocol=TCP localport=8081 profile=any
 ```
+
+## Notificaciones (decisión de esta fase)
+Las alertas llegan **dentro de la app** (aviso, lista y contador). No se usa `expo-notifications` todavía: la app consulta al backend cada 5 s solo en primer plano (en segundo plano se pausa), así que una notificación local no se enteraría de nada cuando la app no está abierta. Avisar con la app cerrada requiere notificaciones **push** (servicio push de Expo + un development build). El punto de enganche ya está listo: `onNewBackendAlert` en `mobile/src/context/AquaSenseContext.tsx`.

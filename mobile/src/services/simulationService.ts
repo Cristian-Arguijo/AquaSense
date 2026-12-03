@@ -1,3 +1,4 @@
+import type { BackendAlertDto, BackendArrivalDto } from './api/apiClient';
 import type {
   ActiveAlertConditions,
   AlertItem,
@@ -376,6 +377,113 @@ export function mergeBackendTanks(state: AquaSensePersistedState, tanks: Configu
   };
 }
 
+/* ---------- Datos que genera el backend para tanques con sensor físico ---------- */
+
+const BACKEND_ALERT_TITLES: Record<BackendAlertDto['type'], string> = {
+  llegada: 'Llegó el agua',
+  nivel_bajo: 'Nivel bajo',
+  tanque_lleno: 'Tanque lleno',
+};
+const BACKEND_ALERT_PREFERENCE: Record<BackendAlertDto['type'], keyof AlertPreferences> = {
+  llegada: 'notifyOnArrival',
+  nivel_bajo: 'notifyOnLowLevel',
+  tanque_lleno: 'notifyOnFullTank',
+};
+
+/** Alerta del backend en el formato que ya muestra la pantalla Alertas (id `be_<id>`; el texto lo escribe el backend). */
+export function backendAlertToItem(alert: BackendAlertDto): AlertItem {
+  return {
+    id: `be_${alert.alertId}`,
+    type: alert.type,
+    title: BACKEND_ALERT_TITLES[alert.type],
+    description: alert.message,
+    timestamp: alert.createdAt,
+    read: alert.read,
+  };
+}
+
+/** Las alertas que el usuario tiene activadas en Ajustes y que este celular aún no conoce. */
+export function newBackendAlerts(state: AquaSensePersistedState, tankId: string, alerts: BackendAlertDto[]): AlertItem[] {
+  const unit = state.tanks.find((t) => t.tankConfig.id === tankId);
+  if (!unit) return [];
+  const known = new Set(unit.alerts.map((a) => a.id));
+  return alerts
+    .filter((a) => state.alertPreferences[BACKEND_ALERT_PREFERENCE[a.type]] && !known.has(`be_${a.alertId}`))
+    .map(backendAlertToItem);
+}
+
+/** Fusiona alertas del backend en la lista del tanque, sin duplicados. Lo ya leído en el celular no vuelve a "no leído". */
+export function mergeBackendAlerts(state: AquaSensePersistedState, tankId: string, alerts: BackendAlertDto[]): AquaSensePersistedState {
+  if (alerts.length === 0) return state;
+  return {
+    ...state,
+    tanks: state.tanks.map((unit) => {
+      if (unit.tankConfig.id !== tankId) return unit;
+      const byId = new Map(unit.alerts.map((a) => [a.id, a]));
+      for (const alert of alerts) {
+        const existing = byId.get(`be_${alert.alertId}`);
+        if (existing) continue; // ya la tenemos: se respeta lo que el usuario hizo aquí
+        if (state.alertPreferences[BACKEND_ALERT_PREFERENCE[alert.type]]) byId.set(`be_${alert.alertId}`, backendAlertToItem(alert));
+      }
+      const merged = [...byId.values()].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      return { ...unit, alerts: merged.slice(0, 80) };
+    }),
+  };
+}
+
+/** Llegadas CERRADAS del backend como eventos «Llegó el agua» (alimentan Movimientos y las tarjetas de turnos). */
+export function mergeBackendArrivals(state: AquaSensePersistedState, tankId: string, arrivals: BackendArrivalDto[]): AquaSensePersistedState {
+  return {
+    ...state,
+    tanks: state.tanks.map((unit) => {
+      if (unit.tankConfig.id !== tankId) return unit;
+      const known = new Set(unit.events.map((e) => e.id));
+      const capacity = unit.tankConfig.capacityLiters;
+      const fresh: WaterEvent[] = arrivals
+        .filter((a) => a.endedAt && a.litersGained !== null && a.endLiters !== null && !known.has(`be_arr_${a.arrivalId}`))
+        .map((a) => ({
+          id: `be_arr_${a.arrivalId}`,
+          timestamp: a.startedAt,
+          type: 'llegada' as const,
+          title: 'Llegó el agua',
+          description: `El tanque ganó ${(a.litersGained as number).toLocaleString('en-US')} L en esta llegada del servicio.`,
+          levelPctBefore: clampPct((a.startLiters / capacity) * 100),
+          levelPctAfter: clampPct(((a.endLiters as number) / capacity) * 100),
+          litersBefore: a.startLiters,
+          litersAfter: a.endLiters as number,
+          deltaPct: clampPct((((a.endLiters as number) - a.startLiters) / capacity) * 100),
+          deltaLiters: a.litersGained as number,
+          supplyStatus: 'agua_llegando' as const,
+        }));
+      if (fresh.length === 0) return unit;
+      const events = [...fresh, ...unit.events].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      return { ...unit, events: events.slice(0, 180) };
+    }),
+  };
+}
+
+/** Lecturas históricas del backend para la gráfica (sin duplicar las que el celular ya tiene por la misma hora). */
+export function mergeBackendReadings(
+  state: AquaSensePersistedState,
+  tankId: string,
+  readings: { readingId: number; createdAt: string; percent: number; liters: number }[]
+): AquaSensePersistedState {
+  if (readings.length === 0) return state;
+  return {
+    ...state,
+    tanks: state.tanks.map((unit) => {
+      if (unit.tankConfig.id !== tankId) return unit;
+      const seen = new Set(unit.readings.map((r) => r.timestamp));
+      const fresh: ReadingPoint[] = readings
+        .filter((r) => !seen.has(r.createdAt))
+        .map((r) => ({ id: `be_r_${r.readingId}`, timestamp: r.createdAt, levelPct: r.percent, liters: r.liters }));
+      if (fresh.length === 0) return unit;
+      const merged = [...unit.readings, ...fresh].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+      return { ...unit, readings: merged.slice(-500) };
+    }),
+  };
+}
+
 export function buildSeededInitialState(): AquaSensePersistedState {
   const primaryTank = buildSeededTankUnit(DEFAULT_TANK_CONFIG, 35, 0);
   const secondaryTank = buildSeededTankUnit(SECONDARY_TANK_CONFIG, 68, 5);
@@ -522,6 +630,8 @@ export const simulationService = {
       eventType: WaterEventType;
       eventTitle: string;
       eventDescription: string;
+      /** no agrega el evento al historial (las llegadas de un sensor físico vienen del backend) */
+      skipEvent?: boolean;
     }
   ): AquaSensePersistedState {
     const current = getActiveTank(state);
@@ -566,15 +676,20 @@ export const simulationService = {
       liters: nextLiters,
     };
 
-    const evaluated = evaluateLevelConditions(
-      clampedNextPct,
-      resolvedSupply,
-      current.tankConfig,
-      current.alerts,
-      current.activeConditions,
-      state.alertPreferences,
-      nowIso
-    );
+    // Las alertas de un tanque con sensor físico las genera SOLO el backend (se fusionan con mergeBackendAlerts):
+    // aquí no se crean alertas locales, para no mezclarlas ni duplicarlas.
+    const evaluated =
+      current.tankConfig.sensorMode === 'physical'
+        ? { alerts: current.alerts, activeConditions: current.activeConditions }
+        : evaluateLevelConditions(
+            clampedNextPct,
+            resolvedSupply,
+            current.tankConfig,
+            current.alerts,
+            current.activeConditions,
+            state.alertPreferences,
+            nowIso
+          );
 
     return mapActiveTank(state, (unit) => ({
       ...unit,
@@ -585,7 +700,7 @@ export const simulationService = {
         supplyStatus: resolvedSupply,
         lastReadingAt: nowIso,
       },
-      events: [newEvent, ...unit.events].slice(0, 180),
+      events: params.skipEvent ? unit.events : [newEvent, ...unit.events].slice(0, 180),
       readings: [...unit.readings, newReading].slice(-240),
       alerts: evaluated.alerts.slice(0, 80),
       activeConditions: evaluated.activeConditions,
@@ -863,6 +978,7 @@ export const simulationService = {
       eventType: diff > 0 ? (next >= 100 ? 'tanque_lleno' : 'llegada') : hitLow ? 'nivel_bajo' : 'consumo',
       eventTitle: diff > 0 ? (next >= 100 ? 'Tanque lleno' : 'Agua llegando al tanque') : hitLow ? 'Nivel bajo detectado' : 'Consumo de agua registrado',
       eventDescription: `El sensor reporta ${Math.round(next)} % (${diff > 0 ? '+' : ''}${Math.round(diff)} puntos).`,
+      skipEvent: diff > 0, // las llegadas y los «tanque lleno» entran como eventos desde el backend (mergeBackendArrivals)
     });
     return withTank({ ...result, activeTankId: state.activeTankId }, (u) => ({
       ...u,

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { AlertTriangle, CheckCircle2, ChevronRight, Clock, Droplets, MinusCircle, Wifi, WifiOff } from 'lucide-react-native';
@@ -20,6 +20,7 @@ import { DetailList } from '@/components/ui/DetailList';
 import { BottomSheet, DropdownSelect } from '@/components/ui/Overlays';
 import { useAquaSense } from '@/context/AquaSenseContext';
 import type { TimeRangeFilter, WaterEvent, WaterEventType } from '@/types/aquasense';
+import { downsample } from '@/utils/downsample';
 import { formatDateTime, formatDayMonth, formatLiters, formatTimeShort, getDateGroupLabel } from '@/utils/formatters';
 
 type EventFilter = 'todos' | 'llegada' | 'consumo' | 'nivel_bajo' | 'tanque_lleno';
@@ -38,7 +39,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 export default function HistoryScreen() {
   const p = usePalette();
-  const { activeTank, setSimulatorOpen } = useAquaSense();
+  const { activeTank, setSimulatorOpen, refreshBackendHistory } = useAquaSense();
   const { tankConfig, readings, events } = activeTank;
   const [range, setRange] = useState<TimeRangeFilter>('7d');
   const params = useLocalSearchParams<{ filter?: string; t?: string }>();
@@ -56,6 +57,22 @@ export default function HistoryScreen() {
   const eventFilter: EventFilter = userFilter ?? paramFilter ?? 'todos';
   const setEventFilter = setUserFilter;
   const [selectedEvent, setSelectedEvent] = useState<WaterEvent | null>(null);
+  const [backendIssue, setBackendIssue] = useState(false);
+
+  // Tanque con sensor físico: el historial viene del backend (lecturas y llegadas del rango elegido). Si no responde,
+  // se muestran los datos guardados en este celular y un aviso.
+  const fromBackend = tankConfig.sensorMode === 'physical';
+  useEffect(() => {
+    if (!fromBackend) return;
+    let alive = true;
+    const hours = range === 'hoy' ? 24 : range === '7d' ? 24 * 7 : 24 * 30;
+    void refreshBackendHistory(tankConfig.id, hours).then((ok) => {
+      if (alive) setBackendIssue(!ok);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [fromBackend, tankConfig.id, range, refreshBackendHistory]);
   const [inspected, setInspected] = useState<number | null>(null);
 
   // Referencia = última lectura recibida (así el rango sigue al sensor y el cálculo es puro)
@@ -64,8 +81,7 @@ export default function HistoryScreen() {
 
   const chartData = useMemo(
     () =>
-      readings
-        .filter((r) => new Date(r.timestamp).getTime() >= cutoff)
+      downsample(readings.filter((r) => new Date(r.timestamp).getTime() >= cutoff))
         .map((r) => ({
           label: range === 'hoy' ? formatTimeShort(r.timestamp) : formatDayMonth(r.timestamp),
           value: Math.round(r.levelPct),
@@ -112,7 +128,7 @@ export default function HistoryScreen() {
     <Screen>
       <View>
         <Heading>Historial</Heading>
-        <Caption>{tankConfig.name} · Movimientos y lecturas simuladas</Caption>
+        <Caption>{tankConfig.name} · Movimientos y lecturas {fromBackend ? 'del sensor' : 'simuladas'}</Caption>
       </View>
 
       <SegmentedControl
@@ -142,8 +158,13 @@ export default function HistoryScreen() {
           ))}
         </Card>
         <Caption style={{ paddingHorizontal: 4, fontSize: 11 }}>
-          Cifras estimadas a partir de variaciones simuladas del nivel, no de un caudalímetro físico.
+          Cifras estimadas a partir de variaciones del nivel, no de un caudalímetro físico.
         </Caption>
+        {fromBackend && backendIssue ? (
+          <Caption style={{ paddingHorizontal: 4, fontSize: 11, color: toneColor(p, 'amber'), fontWeight: '600' }}>
+            Sin conexión con el backend: se muestran los datos guardados en este celular.
+          </Caption>
+        ) : null}
       </View>
 
       <Card>
