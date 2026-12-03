@@ -37,6 +37,7 @@ export const SimulatorSheet: React.FC = () => {
   const [confirmReset, setConfirmReset] = useState(false);
   const [apiUrl, setApiUrl] = useState(getApiBaseUrl());
   const [savingApiUrl, setSavingApiUrl] = useState(false);
+  const [apiStatus, setApiStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -96,14 +97,45 @@ export const SimulatorSheet: React.FC = () => {
               disabled={savingApiUrl}
               onPress={() => {
                 setSavingApiUrl(true);
-                void setRuntimeApiBaseUrl(apiUrl).then(() => {
-                  showToast({ message: apiUrl.trim() ? 'URL del backend guardada.' : 'URL del backend eliminada; se usará la configurada en Expo.', variant: 'success' });
-                }).catch((error: unknown) => {
-                  showToast({ message: error instanceof Error ? error.message : 'No se pudo guardar la URL.', variant: 'error' });
-                }).finally(() => setSavingApiUrl(false));
+                setApiStatus(null);
+                void (async () => {
+                  try {
+                    await setRuntimeApiBaseUrl(apiUrl);
+                    const base = getApiBaseUrl();
+                    if (!base) {
+                      setApiStatus({ ok: true, text: 'URL eliminada; se usará la configurada en Expo.' });
+                      return;
+                    }
+                    // El aviso (toast) queda detrás de esta ventana: el resultado se muestra aquí mismo.
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 6000);
+                    try {
+                      const res = await fetch(`${base}/health`, { signal: controller.signal });
+                      setApiStatus(
+                        res.ok
+                          ? { ok: true, text: 'URL guardada y backend conectado ✓' }
+                          : { ok: false, text: `URL guardada, pero el backend respondió con error ${res.status}.` }
+                      );
+                    } catch {
+                      setApiStatus({ ok: false, text: 'URL guardada, pero no se pudo conectar. Revisa que el backend esté encendido, la IP/URL y que el celular esté en la misma red.' });
+                    } finally {
+                      clearTimeout(timer);
+                    }
+                  } catch (error: unknown) {
+                    setApiStatus({ ok: false, text: error instanceof Error ? error.message : 'No se pudo guardar la URL.' });
+                  } finally {
+                    setSavingApiUrl(false);
+                  }
+                })();
               }}
             />
-            <Caption>La nueva dirección se usará en la siguiente consulta del panel.</Caption>
+            {apiStatus ? (
+              <Text style={{ fontSize: 13, fontWeight: '600', color: apiStatus.ok ? toneColor(p, 'green') : toneColor(p, 'amber') }}>
+                {apiStatus.text}
+              </Text>
+            ) : (
+              <Caption>La nueva dirección se usará en la siguiente consulta del panel.</Caption>
+            )}
           </View>
 
           {/* Suministro */}

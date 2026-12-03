@@ -27,7 +27,7 @@ constexpr uint32_t ECHO_TIMEOUT_US = 30000UL;
 constexpr uint8_t SAMPLE_COUNT = 5;
 constexpr uint32_t SAMPLE_GAP_MS = 50UL;
 constexpr uint32_t WIFI_RETRY_INTERVAL_MS = 10000UL;
-constexpr uint32_t HTTP_TIMEOUT_MS = 3000UL;
+constexpr uint32_t HTTP_TIMEOUT_MS = 10000UL;  // el apretón de manos HTTPS en Wokwi tarda más de 3 s
 constexpr uint32_t STATUS_PULSE_MS = 180UL;
 constexpr uint32_t ERROR_BLINK_INTERVAL_MS = 220UL;
 constexpr uint8_t ERROR_BLINK_TOGGLES = 6;
@@ -223,6 +223,20 @@ int postReading(const Reading &reading) {
   http.addHeader("Content-Type", "application/json");
   http.addHeader("x-device-token", DEVICE_TOKEN);
   const int statusCode = http.POST(body);
+  if (statusCode < 0 && useHttps) {
+    // Diagnóstico: separa fallo de DNS, de conexión TCP y de TLS.
+    String host = url.substring(8);
+    const int slash = host.indexOf('/');
+    if (slash > 0) {
+      host.remove(slash);
+    }
+    IPAddress resolved;
+    const bool dnsOk = WiFi.hostByName(host.c_str(), resolved);
+    char tlsError[100] = {};
+    const int tlsCode = secureClient.lastError(tlsError, sizeof(tlsError));
+    Serial.printf("[%s] diag: dns=%s ip=%s tls=%d %s\n", DEVICE_ID, dnsOk ? "ok" : "FALLA",
+                  dnsOk ? resolved.toString().c_str() : "-", tlsCode, tlsError);
+  }
   http.end();
   return statusCode;
 }

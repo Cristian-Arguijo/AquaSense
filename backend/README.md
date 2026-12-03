@@ -14,26 +14,15 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Configura valores privados para `ADMIN_KEY`, `APP_API_KEY` y `DEVICE_TOKENS` en `backend/.env`. Arranca el backend en una primera terminal:
+Arranca el backend (el `.env.example` ya trae `DEVICE_TOKENS=AQS-000123:token-de-prueba`):
 
 ```powershell
-uvicorn app.main:app --port 8000 --reload
+uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-En una segunda terminal PowerShell, desde `backend/`, inicia el túnel:
+`--host 0.0.0.0` permite que el celular (APK) llegue a la laptop; usa la IPv4 del Wi-Fi (`ipconfig`). La API local está en `http://localhost:8000`, salud en `/health` y documentación en `/docs`.
 
-```powershell
-cloudflared tunnel --protocol http2 --url http://localhost:8000
-```
-
-Orden recomendado: **backend → túnel → actualizar URL en firmware/app → simulación Wokwi → app móvil**. La API local está en `http://localhost:8000`, salud en `/health` y documentación en `/docs`.
-
-### Si se reinicia el túnel
-
-1. Deja el backend corriendo y vuelve a ejecutar `cloudflared tunnel --protocol http2 --url http://localhost:8000`.
-2. Copia la nueva URL HTTPS que imprime cloudflared, con formato `https://xxxx.trycloudflare.com`.
-3. Sustituye la URL base anterior por esa URL en la configuración del firmware Wokwi y en la configuración de la app móvil.
-4. Guarda/aplica ambos cambios, reinicia la simulación Wokwi y vuelve a abrir o actualizar la app. Comprueba `/health` usando la nueva URL.
+**Sensor de Wokwi:** no hace falta túnel. El firmware usa `http://host.wokwi.internal:8000`, que la extensión de Wokwi para VS Code resuelve hacia tu laptop (ver `Circuito/README.md`). Los túneles públicos `cloudflared`/Pinggy se probaron y no funcionan con Wokwi (límite `429` y fallo del cifrado HTTPS dentro del simulador). Guía de arranque completa: `AGENTS.md` y `GUIA_COMPANEROS.md`.
 
 ## Vincular un dispositivo
 

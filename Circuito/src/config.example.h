@@ -7,8 +7,10 @@ static constexpr char WIFI_SSID[] = "Wokwi-GUEST";
 static constexpr char WIFI_PASSWORD[] = "";
 static constexpr uint8_t WIFI_CHANNEL = 6;
 
-// URL pública del quick tunnel, sin slash final. Cambia este valor al reiniciar cloudflared.
-static constexpr char BACKEND_BASE_URL[] = "https://xxxx.trycloudflare.com";
+// Backend en TU laptop, visto desde Wokwi (extensión de VS Code): host.wokwi.internal. Sin túnel ni HTTPS.
+// El backend debe estar encendido con --host 0.0.0.0 --port 8000. Sin slash final.
+// (Los túneles públicos cloudflared/Pinggy no funcionaron con Wokwi; ver Circuito/README.md.)
+static constexpr char BACKEND_BASE_URL[] = "http://host.wokwi.internal:8000";
 
 // Debe coincidir con el deviceId del onboarding y DEVICE_TOKENS en backend/.env.
 static constexpr char DEVICE_ID[] = "AQS-000123";

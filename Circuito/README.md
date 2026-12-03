@@ -4,14 +4,13 @@ Firmware para el ESP32 simulado que mide la distancia con el HC-SR04 y envía la
 
 El proyecto de PlatformIO/Wokwi está en `Circuito/` (esta carpeta), no dentro de `mobile/`. El diagrama y el cableado se conservan; el LED azul indica `STATUS`, no controla una bomba.
 
-> **Estado de integración:** el backend ya recibe `POST /api/readings`. Para que el firmware guarde lecturas, su `deviceId` debe estar vinculado a un tanque en la base de datos y su token debe coincidir con `DEVICE_TOKENS`. La ruta de vinculación aún está pendiente. La app tampoco mostrará estas lecturas hasta completar su conexión al backend.
+> **Estado de integración:** el backend recibe `POST /api/readings` y la app muestra las lecturas. Para que el firmware guarde lecturas, su `deviceId` (`AQS-000123`) debe estar **vinculado a un tanque** (se hace desde la app: tanque «Con sensor») y su token debe coincidir con `DEVICE_TOKENS` de `backend/.env`. Guía completa de arranque: [`../AGENTS.md`](../AGENTS.md) y [`../GUIA_COMPANEROS.md`](../GUIA_COMPANEROS.md).
 
 ## Requisitos
 
 - Visual Studio Code con las extensiones **PlatformIO IDE** y **Wokwi Simulator**.
 - PlatformIO Core disponible como `pio` en la terminal integrada.
 - Python 3.11 o superior para iniciar el backend.
-- `cloudflared` para publicar el backend local mediante un quick tunnel.
 
 ## Configuración local
 
@@ -24,7 +23,7 @@ Copy-Item .\Circuito\src\config.example.h .\Circuito\src\config.h
 Edita `Circuito/src/config.h`:
 
 - `WIFI_SSID = "Wokwi-GUEST"`, contraseña vacía y canal `6`.
-- `BACKEND_BASE_URL`: URL HTTPS del túnel, sin slash final.
+- `BACKEND_BASE_URL`: `http://host.wokwi.internal:8000` (ya viene así en la plantilla; es tu laptop vista desde Wokwi, sin túnel).
 - `DEVICE_ID = "AQS-000123"`.
 - `DEVICE_TOKEN`: el mismo valor configurado para ese ID en `DEVICE_TOKENS` dentro de `backend/.env`.
 - `SEND_INTERVAL_MS`: entre 5000 y 10000 ms.
@@ -34,69 +33,62 @@ El archivo `src/config.h` está excluido de Git. No escribas tokens reales en `c
 
 ## Orden recomendado de arranque
 
-### 1. Iniciar el backend
+### 1. Iniciar el backend (en tu laptop)
 
-En PowerShell, desde la raíz del repositorio, prepara el entorno la primera vez:
+Primera vez, desde la raíz del repositorio:
 
 ```powershell
 cd backend
-py -3.11 -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Edita `backend/.env` y configura `ADMIN_KEY`, `APP_API_KEY` y `DEVICE_TOKENS`. El token debe coincidir con `DEVICE_TOKEN` en `Circuito/src/config.h`.
-
-Inicia la API desde `backend/`:
+El `.env.example` ya trae `DEVICE_TOKENS=AQS-000123:token-de-prueba`, que coincide con la plantilla del firmware. Enciende la API (cada vez):
 
 ```powershell
-uvicorn app.main:app --port 8000 --reload
+cd backend
+.\.venv\Scripts\Activate.ps1
+uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-Comprueba `http://127.0.0.1:8000/health`. No cierres esta terminal mientras uses el túnel.
+Comprueba `http://localhost:8000/health`. No cierres esta terminal y no abras un segundo `uvicorn`.
 
-### 2. Instalar e iniciar el quick tunnel
+### 2. Vincular el tanque desde la app
 
-Instala Cloudflare Tunnel en Windows:
+En la app: **Con sensor** → `AQS-000123` → **Vincular**. Sin este paso el firmware recibe `Error 404`.
 
-```powershell
-winget install Cloudflare.cloudflared
-```
-
-Abre otra terminal y ejecuta:
-
-```powershell
-cloudflared tunnel --url http://localhost:8000
-```
-
-El comando mostrará una URL como `https://xxxx.trycloudflare.com`. Déjalo ejecutándose. La URL pública permite que el Wokwi alojado en la nube alcance el backend local; el tramo del túnel hacia FastAPI sigue usando HTTP en `localhost:8000`.
-
-### 3. Actualizar la URL y compilar
-
-Pega la URL exacta del túnel en `BACKEND_BASE_URL` de `Circuito/src/config.h`, sin slash al final. Abre una terminal en la carpeta `Circuito/` y compila:
+### 3. Compilar
 
 ```powershell
 cd Circuito
 pio run
 ```
 
-La compilación debe generar `.pio/build/esp32dev/firmware.bin` y `firmware.elf`, que son las rutas definidas en `wokwi.toml`.
+Debe generar `.pio/build/esp32dev/firmware.bin` y `firmware.elf` (rutas de `wokwi.toml`). Si `pio` no se reconoce: `& "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run`.
 
 ### 4. Iniciar la simulación en Wokwi
 
-Abre la carpeta `Circuito/` en VS Code. Inicia o reinicia **Wokwi Simulator** para que cargue el firmware recién compilado. Usa el control de distancia del HC-SR04 para variar el nivel. El monitor Serial trabaja a 115200 baudios.
+Abre la carpeta `Circuito/` en VS Code → **F1** → **Wokwi: Start Simulator**. Usa el control de distancia del HC-SR04 para variar el nivel (120 cm vacío, 60 cm mitad, 6 cm o menos lleno). Monitor Serial a 115200 baudios. Deja visible la pestaña del simulador; si se pausa, pulsa play.
 
-### 5. Abrir la app
+### 5. Ver el resultado en la app
 
-Desde otra terminal, ejecuta la app:
+La app (APK) debe estar abierta en primer plano. En Inicio: «Backend conectado · sensor en línea». No ejecutes `backend/scripts/simulate_arrival.py` al mismo tiempo: mezclaría lecturas del mismo sensor.
+
+## Cómo llega Wokwi a tu backend (y por qué no usamos túnel)
+
+La extensión de Wokwi para VS Code incluye una **pasarela privada**: el ESP32 simulado recibe la IP `10.13.37.2` y puede llegar a tu laptop con el nombre `host.wokwi.internal`. Por eso el firmware usa `http://host.wokwi.internal:8000`: sin cuenta, sin HTTPS y sin URL que cambie.
+
+Se probaron túneles públicos y **no sirven**:
+- `cloudflared` (quick tunnel): Cloudflare responde `429` a veces y, además, dentro de Wokwi falla el cifrado HTTPS (`tls=-80`), así que el envío da `-1`.
+- Pinggy gratuito: muestra una página de aviso en lugar de pasar la petición al backend.
+
+Verificado solo en la laptop del autor; si en otra máquina el envío da `-1`, revisa que el backend esté encendido con `--host 0.0.0.0` y el firewall del puerto 8000:
 
 ```powershell
-cd mobile
-npx expo start -c
+netsh advfirewall firewall add rule name="AquaSense API 8000" dir=in action=allow protocol=TCP localport=8000 profile=any
 ```
-
-La lectura física/simulada no aparecerá en la app hasta completar su integración con el backend. No confundas el simulador local actual de la app con datos que ya hayan llegado por la API.
 
 ## Qué hace el firmware
 
@@ -105,27 +97,16 @@ La lectura física/simulada no aparecerá en la app hasta completar su integraci
 - Al no tener Wi‑Fi o ante errores de red/5xx, mantiene hasta diez lecturas recientes en una cola circular en RAM. Si se llena, reemplaza la más antigua. La cola se pierde al reiniciar el ESP32.
 - Un 401 detiene los envíos hasta reiniciar el firmware; un 404 se registra sin reintentar esa lectura.
 - El LED azul `STATUS` queda encendido sin Wi‑Fi y parpadea brevemente tras un POST exitoso. Los LEDs rojo, amarillo y verde muestran el porcentaje local; no controlan una bomba.
-- Para HTTPS de Cloudflare se usa `WiFiClientSecure.setInsecure()` solo en este MVP. No uses esta configuración como seguridad para un dispositivo físico de producción.
+- Si la URL del backend fuera `https://`, se usa `WiFiClientSecure.setInsecure()` solo en este MVP (no valida el certificado). No uses esto en un dispositivo físico de producción. Con `host.wokwi.internal` se usa HTTP simple.
+- El tiempo de espera HTTP es de 10 s; si falla el envío HTTPS, imprime una línea `diag:` con DNS y el código TLS.
 
 La línea de lectura del monitor se parece a:
 
 ```text
-[AQS-000123] distancia=45.6 cm local=62% envío=200
+[AQS-000123] distancia=45.6 cm local=62% envío=201
 ```
 
 Nunca muestra el token.
-
-## Si se reinicia Cloudflare Tunnel
-
-Cada quick tunnel genera una URL que puede cambiar. Repite estos pasos:
-
-1. Copia la nueva URL `https://....trycloudflare.com` que imprime `cloudflared`.
-2. Actualiza `BACKEND_BASE_URL` en `Circuito/src/config.h`.
-3. Desde `Circuito/`, ejecuta `pio run`.
-4. Detén y vuelve a iniciar Wokwi para cargar el nuevo firmware.
-5. Confirma que el backend siga activo y revisa el monitor Serial.
-
-Si cambias también la URL configurada en una app que ya esté conectada al backend, actualízala en su configuración y reinicia Expo con `npx expo start -c` para que tome el nuevo valor.
 
 ## Pruebas de verificación
 
@@ -140,8 +121,7 @@ Estas pruebas requieren que el backend tenga `POST /api/readings` activo, que el
 | Wi‑Fi desconectado | Desconecta el AP si tu configuración de Wokwi lo permite. | LED azul fijo, lecturas encoladas y reintentos de conexión; al volver la red, se envían las pendientes. |
 | Token inválido | Cambia temporalmente `DEVICE_TOKEN`, compila y reinicia Wokwi. | Serial indica `Error 401`; no se encola ni reintenta hasta reiniciar el firmware. Restaura el token al terminar. |
 | Dispositivo sin vincular | Usa un `DEVICE_ID` que el backend no tenga vinculado. | Serial indica `Error 404`; esa lectura no se reintenta. |
-| Backend apagado o error 5xx | Detén FastAPI o el túnel mientras Wokwi sigue activo y luego restáuralos. | Se informa el error, se encolan hasta diez lecturas y se reintentan al recuperar conexión. |
-| Túnel reiniciado | Reinicia `cloudflared` y sigue la lista de pasos anterior. | El firmware usa la nueva URL después de compilar y reiniciar la simulación. |
+| Backend apagado o error 5xx | Detén FastAPI mientras Wokwi sigue activo y luego restáuralos. | Se informa el error, se encolan hasta diez lecturas y se reintentan al recuperar conexión. |
 
 ## Nota sobre la pasarela pública
 

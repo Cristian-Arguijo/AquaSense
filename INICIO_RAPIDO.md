@@ -41,7 +41,7 @@ Para ensayar el recorrido completo sin Wokwi: `python backend/scripts/simulate_a
 Un dispositivo solo puede estar en un tanque: para repetir la prueba con otro tanque, borra `backend/aquasense.db` y reinicia.
 
 **Misma cuenta en dos celulares:** si entras con el mismo correo en otro celular, la app trae tus tanques del backend y no repite la configuración. El invitado es distinto en cada celular. La sesión es simulada (sin contraseña); ver `backend/README.md` → *Usuarios y sesión*.
-Con el ESP32 de Wokwi se usa un túnel (`cloudflared`); ver `backend/README.md` y `Circuito/README.md`.
+Con el ESP32 de Wokwi **no hace falta túnel**: el firmware usa `http://host.wokwi.internal:8000` (ver `Circuito/README.md`). Guía completa y errores frecuentes: `GUIA_COMPANEROS.md` y `AGENTS.md`.
 
 ## 4. APK
 `cd mobile; npx eas-cli build -p android --profile preview` (en la nube) o `npm run apk:local` (requiere Android SDK; ver `mobile/scripts/build-apk.cjs`).
