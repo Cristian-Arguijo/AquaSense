@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, Pressable, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -31,7 +31,7 @@ import {
 } from '@/components/ui/Base';
 import { DetailList } from '@/components/ui/DetailList';
 import { BottomSheet, ContextMenu } from '@/components/ui/Overlays';
-import { useAquaSense, type BackendLevelReading } from '@/context/AquaSenseContext';
+import { useAquaSense } from '@/context/AquaSenseContext';
 import { tap } from '@/utils/haptics';
 import { averageIntervalDays, computeTurnos, formatDuration, streak as turnoStreak, type Turno } from '@/utils/turnos';
 import { AreaChart } from '@/components/ui/AreaChart';
@@ -39,14 +39,13 @@ import { calculateEstimatedReserveDays } from '@/services/simulationService';
 import type { WaterEvent } from '@/types/aquasense';
 import { formatDateTime, formatLiters, formatRelativeTime, formatTimeShort, getTimeGreeting } from '@/utils/formatters';
 import { LowReserveBanner } from '@/components/pipas/LowReserveBanner';
-import { useTankLevelPolling } from '@/services/api/useTankLevelPolling';
 
 export default function HomeScreen() {
   const p = usePalette();
   const router = useRouter();
   const {
     activeTank,
-    applyBackendLevel,
+    backendConnection,
     setSimulatorOpen,
     simulateWaterArrival,
     stopWaterSupply,
@@ -54,12 +53,6 @@ export default function HomeScreen() {
     updateTankConfig,
     showToast,
   } = useAquaSense();
-
-  // El nivel se consulta al backend solo si ESTE tanque tiene un dispositivo vinculado (sensorMode 'physical');
-  // los tanques con sensor simulado siguen con el motor local.
-  const polledTankId = activeTank.tankConfig.id;
-  const onBackendLevel = useCallback((level: BackendLevelReading) => applyBackendLevel(polledTankId, level), [applyBackendLevel, polledTankId]);
-  const backendConnection = useTankLevelPolling(polledTankId, onBackendLevel, activeTank.tankConfig.sensorMode === 'physical');
 
   const [consumptionOpen, setConsumptionOpen] = useState(false);
   const [dailyOpen, setDailyOpen] = useState(false);

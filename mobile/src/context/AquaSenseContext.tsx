@@ -28,6 +28,7 @@ import type {
 } from '../types/aquasense';
 import type { TankSetup } from '../types/sensor';
 import { useAuth } from '@/context/AuthContext';
+import { useTankLevelPolling, type BackendConnectionState } from '@/services/api/useTankLevelPolling';
 
 /** Nivel que devuelve el backend para un tanque (ver backend/app/routers/tanks.py) */
 export interface BackendLevelReading {
@@ -71,6 +72,8 @@ interface AquaSenseContextValue {
   addConfiguredTank: (input: ConfiguredTankInput) => void;
   configureLinkedTank: (tank: TankSetup, sensorId: string, levelPct: number, addingSensor?: boolean) => void;
   applyBackendLevel: (tankId: string, reading: BackendLevelReading) => void;
+  /** estado de la conexión con el backend para el tanque activo ('disabled' = tanque en modo local) */
+  backendConnection: BackendConnectionState;
 }
 
 const AquaSenseContext = createContext<AquaSenseContextValue | null>(null);
@@ -330,6 +333,16 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     );
   }, []);
 
+  // El nivel del tanque activo se consulta al backend en cualquier pantalla, solo si tiene un dispositivo vinculado
+  // (sensorMode 'physical'); los tanques con sensor simulado siguen con el motor local.
+  const polledTankId = activeTank.tankConfig.id;
+  const onBackendLevel = useCallback((level: BackendLevelReading) => applyBackendLevel(polledTankId, level), [applyBackendLevel, polledTankId]);
+  const backendConnection = useTankLevelPolling(
+    polledTankId,
+    onBackendLevel,
+    isHydrated && !!userId && activeTank.tankConfig.sensorMode === 'physical'
+  );
+
   const unreadAlertsCount = useMemo(
     () => activeTank.alerts.filter((a) => !a.read).length,
     [activeTank.alerts]
@@ -368,6 +381,7 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updateAppearance,
       configureLinkedTank,
       applyBackendLevel,
+      backendConnection,
       addConfiguredTank,
     }),
     [
@@ -379,6 +393,7 @@ export const AquaSenseProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updateAlertPreferences, updateAppearance,
       configureLinkedTank,
       applyBackendLevel,
+      backendConnection,
       addConfiguredTank,
     ]
   );

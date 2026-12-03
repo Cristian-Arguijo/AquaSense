@@ -31,6 +31,7 @@ export default function TankSetupScreen() {
   const [capacity, setCapacity] = useState(tankDraft?.capacityLiters ?? 2500);
   const [percent, setPercent] = useState(tankDraft?.currentPercent ?? 65);
   const [threshold, setThreshold] = useState(tankDraft?.lowAlertThreshold ?? 20);
+  const [usableHeight, setUsableHeight] = useState(String(tankDraft?.usableHeightCm ?? 120));
   const [source, setSource] = useState<TankSourceType>(tankDraft?.sourceType ?? 'red_municipal');
   const [schedule, setSchedule] = useState(tankDraft?.turnSchedule ?? 'Lun / Mié / Vie · 06:00 - 10:00');
   const [advanced, setAdvanced] = useState(false);
@@ -46,12 +47,18 @@ export default function TankSetupScreen() {
     const n = name.trim();
     if (!n) return setError('Ingresa un nombre para identificar tu tanque.');
     if (!Number.isFinite(capacity) || capacity < 100) return setError('La capacidad debe ser de al menos 100 litros.');
+    const height = Number(usableHeight.replace(',', '.'));
+    if (!Number.isFinite(height) || height < 10 || height > 1000) {
+      setAdvanced(true);
+      return setError('La altura útil debe estar entre 10 y 1,000 cm (distancia del sensor al fondo del tanque vacío).');
+    }
     setError('');
     const draft: TankDraft = {
       name: n,
       capacityLiters: Math.round(capacity),
       currentPercent: percent,
       lowAlertThreshold: threshold,
+      usableHeightCm: Math.round(height * 10) / 10,
       sourceType: source,
       turnSchedule: schedule.trim() || 'Sin horario definido',
     };
@@ -141,6 +148,19 @@ export default function TankSetupScreen() {
                   <Text style={{ fontSize: 12.5, fontWeight: '700', color: F.ink }}>{threshold}%</Text>
                 </View>
                 <Slider accessibilityLabel="Porcentaje de alerta de nivel bajo" value={threshold} minimumValue={10} maximumValue={45} step={5} minimumTrackTintColor={F.blue} maximumTrackTintColor="#CBD5E1" thumbTintColor={F.blue} onValueChange={(v) => setThreshold(Math.round(v))} style={{ height: 40 }} />
+              </View>
+              <View style={{ gap: 6 }}>
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: F.ink }}>Altura útil del tanque (cm)</Text>
+                <TextInput
+                  accessibilityLabel="Altura útil en centímetros"
+                  keyboardType="decimal-pad"
+                  value={usableHeight}
+                  onChangeText={(t) => { setUsableHeight(t.replace(/[^0-9.,]/g, '')); setError(''); }}
+                  style={{ borderRadius: 12, borderWidth: 1, borderColor: F.border, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13.5, color: F.ink }}
+                />
+                <Text style={{ fontSize: 11.5, lineHeight: 16, color: F.muted }}>
+                  Distancia del sensor al fondo cuando el tanque está vacío. De ella depende el cálculo del nivel y de los litros.
+                </Text>
               </View>
               <View style={{ gap: 8 }}>
                 <Text style={{ fontSize: 12.5, fontWeight: '700', color: F.ink }}>Fuente y turno de suministro</Text>

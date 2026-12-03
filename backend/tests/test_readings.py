@@ -87,7 +87,8 @@ def test_post_reading_authenticates_smooths_and_keeps_raw_distance(api_client) -
     assert payload["percent"] == 58.3
     assert payload["liters"] == 583
     assert payload["message"] == "Lectura recibida y guardada."
-    assert payload["createdAt"].endswith("+00:00")
+    # UTC válido en ISO 8601: según la versión de pydantic se serializa como "Z" o como "+00:00"
+    assert payload["createdAt"].endswith(("Z", "+00:00"))
 
     with session_factory() as db:
         saved = db.scalar(select(Reading).where(Reading.id == payload["readingId"]))

@@ -7,6 +7,8 @@ export interface TankDraft {
   capacityLiters: number;
   currentPercent: number;
   lowAlertThreshold: number;
+  /** distancia del sensor al fondo con el tanque vacío (el backend calcula nivel = altura − distancia) */
+  usableHeightCm: number;
   sourceType: TankSourceType;
   turnSchedule: string;
 }

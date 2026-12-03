@@ -77,7 +77,7 @@ export default function SetupCompleteScreen() {
           tankId,
           name: tankDraft.name,
           capacityLiters: tankDraft.capacityLiters,
-          usableHeightCm: 120,
+          usableHeightCm: tankDraft.usableHeightCm,
           lowThresholdPercent: tankDraft.lowAlertThreshold,
         });
         if (result.ok) {

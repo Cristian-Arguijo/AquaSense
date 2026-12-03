@@ -1,13 +1,12 @@
-import { useCallback, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
-import { useFocusEffect } from 'expo-router';
 import { getTankLevel, type TankLevelDto } from '@/services/api/apiClient';
 import { isBackendEnabled } from '@/utils/config';
 
 export type BackendConnectionState = 'connecting' | 'connected' | 'offline' | 'disabled';
 
 /**
- * Consulta el nivel del tanque en el backend cada 5 s mientras la pantalla está enfocada y la app activa.
+ * Consulta el nivel del tanque en el backend cada 5 s mientras la app está en primer plano (en cualquier pantalla).
  * `enabled = false` (tanque sin dispositivo vinculado) no hace ninguna petición y devuelve 'disabled'.
  */
 export function useTankLevelPolling(
@@ -17,7 +16,7 @@ export function useTankLevelPolling(
 ): BackendConnectionState {
   const [connection, setConnection] = useState<BackendConnectionState>(isBackendEnabled() ? 'connecting' : 'disabled');
 
-  useFocusEffect(useCallback(() => {
+  useEffect(() => {
     if (!enabled) return;
     let disposed = false;
     let foreground = AppState.currentState === 'active';
@@ -65,7 +64,7 @@ export function useTankLevelPolling(
       stop();
       subscription.remove();
     };
-  }, [tankId, onLevel, enabled]));
+  }, [tankId, onLevel, enabled]);
 
   return enabled ? connection : 'disabled';
 }
